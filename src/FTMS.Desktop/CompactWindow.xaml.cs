@@ -1000,8 +1000,7 @@ public partial class CompactWindow : Window
         while (!cancellationToken.IsCancellationRequested)
         {
             var receiver = _telegramReceiver;
-            var accountId = _activeAccountId;
-            if (receiver is null || accountId is null)
+            if (receiver is null || string.IsNullOrWhiteSpace(_settingsStore.Current.TelegramToken))
             {
                 try { await Task.Delay(1000, cancellationToken); }
                 catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { break; }
@@ -1031,7 +1030,7 @@ public partial class CompactWindow : Window
 
     private async Task CheckTelegramActionsAsync()
     {
-        if (_checkingTelegram || _telegramReceiver is null || _activeAccountId is null) return;
+        if (_checkingTelegram || _telegramReceiver is null) return;
         _checkingTelegram = true;
         try { await _telegramReceiver.CheckAsync(_lifetime.Token, timeoutSeconds: 0); }
         catch (OperationCanceledException) when (_lifetime.IsCancellationRequested) { }
@@ -1045,22 +1044,45 @@ public partial class CompactWindow : Window
 
     private async Task<TicketClaimResult> ClaimTicketFromTelegramAsync(string code, CancellationToken cancellationToken)
     {
-        var accountId = _activeAccountId;
-        var accountLifetime = _accountLifetime;
-        var client = _ftmsClient;
-        if (accountId is not long activeAccountId || accountLifetime?.IsCancellationRequested != false || client is null)
+        var primaryClient = _ftmsClient ?? _visibleIdentityClient;
+        if (primaryClient is null)
             return new TicketClaimResult(TicketClaimStatus.RetryableFailure, "FTMS Companion chưa sẵn sàng.");
 
-        var result = await client.ClaimTicketAsync(code, activeAccountId, cancellationToken);
-        if (result.IsSuccess && _activeAccountId == activeAccountId && _monitor is not null)
+        var expectedAccountId = _activeAccountId ?? 0;
+        var effectiveClient = primaryClient;
+        var result = await effectiveClient.ClaimTicketAsync(code, expectedAccountId, cancellationToken);
+        if (result.Status == TicketClaimStatus.AuthenticationRequired &&
+            _visibleIdentityClient is not null &&
+            !ReferenceEquals(effectiveClient, _visibleIdentityClient))
         {
+            effectiveClient = _visibleIdentityClient;
+            result = await effectiveClient.ClaimTicketAsync(code, expectedAccountId, cancellationToken);
+        }
+
+        if (result.IsSuccess && _monitor is { } monitor)
+        {
+            var accountLifetime = _accountLifetime;
+            var syncToken = accountLifetime is { IsCancellationRequested: false }
+                ? accountLifetime.Token
+                : _lifetime.Token;
             try
             {
-                await _monitor.ApplyConfirmedAssignmentMutationAsync(code, activeAccountId, null, null, null, accountLifetime.Token);
-                await Task.Run(() => _monitor.SyncUntilAssignmentAsync(code, activeAccountId, accountLifetime.Token), accountLifetime.Token);
+                var claimedAccountId = _activeAccountId ?? (await effectiveClient.GetCurrentUserAsync(syncToken))?.UserId;
+                if (claimedAccountId is long targetAccountId && targetAccountId > 0)
+                {
+                    await monitor.ApplyConfirmedAssignmentMutationAsync(code, targetAccountId, null, null, null, syncToken);
+                    await Task.Run(() => monitor.SyncUntilAssignmentAsync(code, targetAccountId, syncToken), syncToken);
+                }
+                else
+                {
+                    monitor.TriggerSync();
+                }
             }
-            catch (OperationCanceledException) when (accountLifetime.IsCancellationRequested) { }
-            catch (Exception ex) { MonitorText.Text = $"Đã nhận {code}, nhưng chưa đồng bộ được: {ex.Message}"; }
+            catch (OperationCanceledException) when (syncToken.IsCancellationRequested) { }
+            catch (Exception ex)
+            {
+                _ = Dispatcher.BeginInvoke(() => MonitorText.Text = $"Đã nhận {code}, nhưng chưa đồng bộ được: {ex.Message}");
+            }
         }
         return result;
     }

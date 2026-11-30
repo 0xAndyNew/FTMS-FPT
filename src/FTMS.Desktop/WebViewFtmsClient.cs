@@ -526,19 +526,24 @@ public sealed class WebViewFtmsClient(WebView2 webView, string ftmsUrl) : IFtmsC
         if (string.IsNullOrWhiteSpace(normalizedCode))
             return new TicketClaimResult(TicketClaimStatus.NotFound, "Mã ticket không hợp lệ.");
 
+        InvalidateCurrentUser();
         var identity = await GetCurrentUserAsync(cancellationToken);
-        if (identity?.UserId != expectedUserId)
+        if (identity is null || identity.UserId <= 0)
             return new TicketClaimResult(TicketClaimStatus.AuthenticationRequired,
-                "Tài khoản FTMS đang đăng nhập không khớp với tài khoản giám sát.");
-        if (string.IsNullOrWhiteSpace(identity.UserName))
-            return new TicketClaimResult(TicketClaimStatus.AuthenticationRequired,
-                "FTMS chưa cung cấp tên tài khoản để nhận ticket.");
+                "Phiên đăng nhập FTMS đã hết hạn.");
 
         var code = JsonSerializer.Serialize(normalizedCode);
+        var fallbackUserId = identity.UserId;
+        var fallbackUserName = JsonSerializer.Serialize(identity.UserName ?? string.Empty);
+        var fallbackDeptId = JsonSerializer.Serialize(identity.DepartmentId?.ToString() ?? string.Empty);
+        var fallbackDeptName = JsonSerializer.Serialize(identity.DepartmentName ?? string.Empty);
         var script = $$"""
             (async () => {
               const code = {{code}};
-              const expectedUserId = {{expectedUserId}};
+              const fallbackUserId = {{fallbackUserId}};
+              const fallbackUserName = {{fallbackUserName}};
+              const fallbackDeptId = {{fallbackDeptId}};
+              const fallbackDeptName = {{fallbackDeptName}};
               const isCase = /^(CA|AL)/i.test(code);
               const listEndpoints = isCase
                 ? ['/ihub/case/GetListCasesV12', '/ihub/case/GetListCasesRequest']
@@ -614,8 +619,25 @@ public sealed class WebViewFtmsClient(WebView2 webView, string ftmsUrl) : IFtmsC
                 return hadSuccessfulResponse ? {} : { retryableFailure: true, error: lastError };
               };
               try {
-                if (Number(globalThis.userID) !== expectedUserId || typeof globalThis.Username === 'undefined')
-                  return JSON.stringify({ status: 'AuthenticationRequired', message: 'Phiên FTMS không đúng tài khoản.' });
+                const liveUserId = Number(globalThis.userID);
+                const activeUserId = Number.isInteger(liveUserId) && liveUserId > 0 ? liveUserId : fallbackUserId;
+                const activeUserName = String(
+                  typeof globalThis.Username !== 'undefined' && globalThis.Username !== null && String(globalThis.Username).trim() !== ''
+                    ? globalThis.Username
+                    : fallbackUserName
+                ).trim();
+                const activeDeptId = String(
+                  typeof globalThis.UserDept !== 'undefined' && globalThis.UserDept !== null && String(globalThis.UserDept).trim() !== ''
+                    ? globalThis.UserDept
+                    : fallbackDeptId
+                ).trim();
+                const activeDeptName = String(
+                  typeof globalThis.DepartmentName !== 'undefined' && globalThis.DepartmentName !== null && String(globalThis.DepartmentName).trim() !== ''
+                    ? globalThis.DepartmentName
+                    : fallbackDeptName
+                ).trim();
+                if (!Number.isInteger(activeUserId) || activeUserId <= 0)
+                  return JSON.stringify({ status: 'AuthenticationRequired', message: 'Phiên đăng nhập FTMS đã hết hạn.' });
 
                 let ticketId = '';
                 let currentOwner = null;
@@ -655,10 +677,10 @@ public sealed class WebViewFtmsClient(WebView2 webView, string ftmsUrl) : IFtmsC
                 if (!ticketId)
                   return JSON.stringify({ status: 'NotFound', message: `Không tìm thấy ${code} trên FTMS.` });
 
-                const alreadyOwnedInProgress = currentOwner === expectedUserId && currentStatus === 2;
-                if (currentOwner === expectedUserId && !alreadyOwnedInProgress)
+                const alreadyOwnedInProgress = currentOwner === activeUserId && currentStatus === 2;
+                if (currentOwner === activeUserId && !alreadyOwnedInProgress && currentStatus !== 0 && currentStatus !== 1)
                   return JSON.stringify({ status: 'AlreadyOwnedByCurrentUser', message: `${code} đã được nhận bởi tài khoản hiện tại.` });
-                if (currentOwner && currentOwner !== expectedUserId)
+                if (currentOwner && currentOwner !== activeUserId)
                   return JSON.stringify({ status: 'OwnedByAnotherUser', message: `${code} đã được người khác nhận.` });
                 if ([5, 7, 8].includes(currentStatus))
                   return JSON.stringify({ status: 'NotClaimable', message: `${code} đã kết thúc, không thể nhận.` });
@@ -686,11 +708,11 @@ public sealed class WebViewFtmsClient(WebView2 webView, string ftmsUrl) : IFtmsC
 
                 const body = new URLSearchParams();
                 body.append('input[id_Ticket]', ticketId);
-                body.append('input[creator]', String(globalThis.Username));
-                body.append('input[staff_ID]', String(globalThis.userID));
-                body.append('input[staffName]', String(globalThis.Username));
-                body.append('input[departmentName]', String(globalThis.DepartmentName || ''));
-                body.append('input[department_ID]', String(globalThis.UserDept || ''));
+                body.append('input[creator]', activeUserName);
+                body.append('input[staff_ID]', String(activeUserId));
+                body.append('input[staffName]', activeUserName);
+                body.append('input[departmentName]', activeDeptName);
+                body.append('input[department_ID]', activeDeptId);
                 body.append('input[createDate]', String(Date.now()));
                 body.append('input[type]', '2');
                 body.append('input[code]', code);
@@ -740,10 +762,10 @@ public sealed class WebViewFtmsClient(WebView2 webView, string ftmsUrl) : IFtmsC
 
                 if (!isCase) {
                   const changeStatusBody = new URLSearchParams({
-                    deptId: String(globalThis.UserDept || ''),
-                    staffId: String(globalThis.userID),
-                    departmentName: String(globalThis.DepartmentName || ''),
-                    staffName: String(globalThis.Username),
+                    deptId: activeDeptId,
+                    staffId: String(activeUserId),
+                    departmentName: activeDeptName,
+                    staffName: activeUserName,
                     department: String(globalThis.Department || globalThis.DepartmentCode ||
                       globalThis.DeptCode || globalThis.UserDepartmentCode || ''),
                     status: '4',
@@ -755,6 +777,7 @@ public sealed class WebViewFtmsClient(WebView2 webView, string ftmsUrl) : IFtmsC
                     code,
                     type: '10'
                   });
+                  if (antiForgeryToken) changeStatusBody.append('__RequestVerificationToken', antiForgeryToken);
                   let statusMessage = '';
                   try {
                     const statusResponse = await fetch('/ihub/Request/ChangeStatus', {
@@ -785,10 +808,12 @@ public sealed class WebViewFtmsClient(WebView2 webView, string ftmsUrl) : IFtmsC
                     return JSON.stringify({ status: 'RetryableFailure',
                       message: `Đã nhận ${code}, nhưng chưa chuyển được sang Pending Customer: ${String(error)}` });
                   }
+                  globalThis.__ftmsTicketCache?.delete(code.toLocaleUpperCase('vi-VN'));
                   return JSON.stringify({ status: 'Claimed',
                     message: statusMessage || `Đã nhận ${code} và chuyển sang Tạm ngưng / Pending Customer (Hỗ trợ KH).` });
                 }
 
+                globalThis.__ftmsTicketCache?.delete(code.toLocaleUpperCase('vi-VN'));
                 return JSON.stringify({ status: 'Claimed',
                   message: serverMessage || `Đã nhận ${code} trên FTMS.` });
               } catch (error) {

@@ -64,7 +64,7 @@ public sealed class TelegramCallbackReceiver(
     private async Task CheckInternalAsync(CancellationToken cancellationToken, int timeoutSeconds)
     {
         var telegram = settings();
-        if (string.IsNullOrWhiteSpace(telegram.Token) || string.IsNullOrWhiteSpace(telegram.ChatId)) return;
+        if (string.IsNullOrWhiteSpace(telegram.Token)) return;
 
         var offsetPath = GetOffsetPath(telegram.Token);
         var offset = await ReadOffsetAsync(offsetPath, cancellationToken);
@@ -90,19 +90,21 @@ public sealed class TelegramCallbackReceiver(
                     callbackChat.TryGetProperty("id", out var callbackChatIdElement)
                     ? callbackChatIdElement.ToString()
                     : string.Empty;
-                if (!string.Equals(callbackChatId, telegram.ChatId.Trim(), StringComparison.Ordinal))
-                {
-                    await AnswerBestEffortAsync(telegram.Token, callbackId,
-                        "Chat này không được phép thao tác ticket.", true, cancellationToken);
-                    await WriteOffsetAsync(offsetPath, updateId + 1, cancellationToken);
-                    continue;
-                }
 
                 var data = callback.TryGetProperty("data", out var dataElement) ? dataElement.GetString() : null;
                 var isReceive = data?.StartsWith("receive:", StringComparison.Ordinal) == true;
                 var isPause = data?.StartsWith("pause:", StringComparison.Ordinal) == true;
                 if (!isReceive && !isPause)
                 {
+                    await WriteOffsetAsync(offsetPath, updateId + 1, cancellationToken);
+                    continue;
+                }
+
+                if (isPause && (string.IsNullOrWhiteSpace(telegram.ChatId) ||
+                    !string.Equals(callbackChatId, telegram.ChatId.Trim(), StringComparison.Ordinal)))
+                {
+                    await AnswerBestEffortAsync(telegram.Token, callbackId,
+                        "Chat này không được phép thao tác ticket.", true, cancellationToken);
                     await WriteOffsetAsync(offsetPath, updateId + 1, cancellationToken);
                     continue;
                 }
@@ -130,7 +132,8 @@ public sealed class TelegramCallbackReceiver(
                     }
 
                     var editMarkupTask = Task.CompletedTask;
-                    if (callback.TryGetProperty("message", out var sourceMessage) &&
+                    if (!string.IsNullOrWhiteSpace(callbackChatId) &&
+                        callback.TryGetProperty("message", out var sourceMessage) &&
                         sourceMessage.TryGetProperty("message_id", out var messageIdElement))
                     {
                         var route = code.StartsWith("CA", StringComparison.OrdinalIgnoreCase) ||
@@ -217,7 +220,8 @@ public sealed class TelegramCallbackReceiver(
                     ? msgChatIdElement.ToString()
                     : string.Empty;
 
-                if (!string.Equals(messageChatId, telegram.ChatId.Trim(), StringComparison.Ordinal))
+                if (string.IsNullOrWhiteSpace(telegram.ChatId) ||
+                    !string.Equals(messageChatId, telegram.ChatId.Trim(), StringComparison.Ordinal))
                 {
                     await WriteOffsetAsync(offsetPath, updateId + 1, cancellationToken);
                     continue;
