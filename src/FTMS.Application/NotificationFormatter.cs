@@ -116,6 +116,17 @@ public static partial class NotificationFormatter
                 text.AppendLine(ticket.SlaType == 3
                     ? $"⛔ <b>Số phút vi phạm:</b> {Math.Abs(ticket.SlaDeviationMinutes.Value)} phút"
                     : $"⏳ <b>Thời gian còn lại:</b> {ticket.SlaDeviationMinutes.Value} phút");
+            if (ticket.SlaTimeMinutes is > 0)
+                text.AppendLine($"📏 <b>Hạn mức SLA:</b> {ticket.SlaTimeMinutes.Value} phút");
+        }
+        var compliance = SlaComplianceAnalyzer.Evaluate(ticket, item.DetectedAt);
+        if (item.EventType != TicketEventType.SlaThresholdReached && compliance.SlaIssues.Count > 0)
+        {
+            text.AppendLine($"⚠️ <b>Cảnh báo SLA:</b> {Escape(string.Join("; ", compliance.SlaIssues))}");
+        }
+        if (compliance.MissingFields.Count > 0)
+        {
+            text.AppendLine($"⚠️ <b>Thiếu thông tin (dễ dính SLA):</b> {Escape(string.Join(", ", compliance.MissingFields))}");
         }
         var originalTicketTitle = string.IsNullOrWhiteSpace(ticket.Title) ? email?.Subject : ticket.Title;
         var emailBody = CleanEmail(email?.Body);

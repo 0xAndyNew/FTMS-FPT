@@ -336,6 +336,15 @@ public sealed class WebViewFtmsClient(WebView2 webView, string ftmsUrl) : IFtmsC
                   departmentName: pick(row, 'department','Department','departmentName','DepartmentName','deptName','DeptName'),
                   slaDeviationMinutes: numberOf(pick(row, 'slaDeviation','SlaDeviation','SLA_DEVIATION','slaDeviationMinutes','SlaDeviationMinutes')),
                   slaType: numberOf(pick(row, 'typeSLA','TypeSLA','typeSla','slaType','SlaType','SLA_TYPE')),
+                  slaTimeMinutes: numberOf(pick(row, 'slaTime','SlaTime','SLA_TIME')),
+                  lastResponseMinutes: numberOf(pick(row, 'lastResponseTime','LastResponseTime','LAST_RESPONSE_TIME')),
+                  contractNumber: pick(row, 'contractNumber','ContractNumber','CONTRACT_NUMBER'),
+                  requestCatalogName: pick(row, 'requestCatalogName','RequestCatalogName','caseCatalogName','CaseCatalogName'),
+                  requestDetailCatalogName: pick(row, 'requestDetailCatalogName','RequestDetailCatalogName'),
+                  customerName: pick(row, 'customerName','CustomerName'),
+                  source: numberOf(pick(row, 'source','Source')),
+                  requestLevel: numberOf(pick(row, 'requestLevel','RequestLevel')),
+                  hasComplianceMetadata: true,
                   latestEmail: (() => {
                     if (isIgnoredSender(row)) return null;
                     const sender = emailOf(row);
@@ -1911,7 +1920,16 @@ public sealed class WebViewFtmsClient(WebView2 webView, string ftmsUrl) : IFtmsC
             DepartmentId = GetLong("departmentId") ?? GetLong("DepartmentId"),
             DepartmentName = GetStr("departmentName") ?? GetStr("DepartmentName"),
             SlaDeviationMinutes = GetInt("slaDeviationMinutes") ?? GetInt("SlaDeviationMinutes"),
-            SlaType = GetInt("slaType") ?? GetInt("SlaType")
+            SlaType = GetInt("slaType") ?? GetInt("SlaType"),
+            SlaTimeMinutes = GetInt("slaTimeMinutes") ?? GetInt("SlaTimeMinutes"),
+            LastResponseMinutes = GetInt("lastResponseMinutes") ?? GetInt("LastResponseMinutes"),
+            ContractNumber = GetStr("contractNumber") ?? GetStr("ContractNumber"),
+            RequestCatalogName = GetStr("requestCatalogName") ?? GetStr("RequestCatalogName"),
+            RequestDetailCatalogName = GetStr("requestDetailCatalogName") ?? GetStr("RequestDetailCatalogName"),
+            CustomerName = GetStr("customerName") ?? GetStr("CustomerName"),
+            Source = GetInt("source") ?? GetInt("Source"),
+            RequestLevel = GetInt("requestLevel") ?? GetInt("RequestLevel"),
+            HasComplianceMetadata = el.TryGetProperty("hasComplianceMetadata", out var hcm) && hcm.ValueKind == JsonValueKind.True
         };
     }
 }

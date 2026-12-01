@@ -454,6 +454,15 @@ public sealed class TicketChangeDetector
             DepartmentName = !string.IsNullOrWhiteSpace(snapshot.DepartmentName)
                 ? snapshot.DepartmentName : previous?.DepartmentName,
             Title = !string.IsNullOrWhiteSpace(previous?.Title) ? previous.Title : snapshot.Title,
+            ContractNumber = snapshot.HasComplianceMetadata ? snapshot.ContractNumber : (snapshot.ContractNumber ?? previous?.ContractNumber),
+            RequestCatalogName = snapshot.HasComplianceMetadata ? snapshot.RequestCatalogName : (snapshot.RequestCatalogName ?? previous?.RequestCatalogName),
+            RequestDetailCatalogName = snapshot.HasComplianceMetadata ? snapshot.RequestDetailCatalogName : (snapshot.RequestDetailCatalogName ?? previous?.RequestDetailCatalogName),
+            CustomerName = snapshot.HasComplianceMetadata ? snapshot.CustomerName : (snapshot.CustomerName ?? previous?.CustomerName),
+            Source = snapshot.HasComplianceMetadata ? snapshot.Source : (snapshot.Source ?? previous?.Source),
+            RequestLevel = snapshot.HasComplianceMetadata ? snapshot.RequestLevel : (snapshot.RequestLevel ?? previous?.RequestLevel),
+            SlaTimeMinutes = snapshot.SlaTimeMinutes ?? previous?.SlaTimeMinutes,
+            LastResponseMinutes = snapshot.HasComplianceMetadata ? snapshot.LastResponseMinutes : (snapshot.LastResponseMinutes ?? previous?.LastResponseMinutes),
+            HasComplianceMetadata = snapshot.HasComplianceMetadata || (previous?.HasComplianceMetadata ?? false),
             UnassignedReminderBucket = snapshot.UnassignedReminderBucket ?? previous?.UnassignedReminderBucket,
             ResponseReminderBucket = snapshot.ResponseReminderBucket ?? previous?.ResponseReminderBucket
         };

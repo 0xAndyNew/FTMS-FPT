@@ -90,6 +90,15 @@ public sealed record TicketSnapshot
     public string? DepartmentName { get; init; }
     public int? SlaDeviationMinutes { get; init; }
     public int? SlaType { get; init; }
+    public int? SlaTimeMinutes { get; init; }
+    public int? LastResponseMinutes { get; init; }
+    public string? ContractNumber { get; init; }
+    public string? RequestCatalogName { get; init; }
+    public string? RequestDetailCatalogName { get; init; }
+    public string? CustomerName { get; init; }
+    public int? Source { get; init; }
+    public int? RequestLevel { get; init; }
+    public bool HasComplianceMetadata { get; init; }
     public LatestEmail? LatestEmail { get; init; }
     public string? ResponseReminderEmailId { get; init; }
     public DateTimeOffset? ResponseReminderSince { get; init; }

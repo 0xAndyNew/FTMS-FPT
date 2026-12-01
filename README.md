@@ -24,7 +24,7 @@
 ## 1. Tổng quan dự án
 
 - **Tên ứng dụng:** FTMS Companion
-- **Phiên bản:** `1.0.69`
+- **Phiên bản:** `1.0.70`
 - **Nền tảng:** Windows 10 / 11 (64-bit)
 - **Framework:** .NET 8 (WPF + WinForms Interop)
 - **Đơn vị phát triển:** FPT Telecom International (Phòng TOC Data Center)
@@ -81,7 +81,7 @@
   Kỹ thuật viên có thể nhắn tin trực tiếp với bot bằng các lệnh sau:
   - `/new` hoặc `/chuanhan`: Liệt kê các ticket mới chưa nhận của phòng TOC DC, kèm nút bấm inline `[🙋 Nhận {code}]` để nhận nhanh trực tiếp từ chat.
   - `/my` hoặc `/cuatoi`: Tra cứu danh sách ticket được phân công cho tài khoản hiện tại kèm trạng thái và liên kết mở nhanh (kèm nút `[⏸️ Tạm ngưng {code}]` đối với các ticket đang thực hiện).
-  - `/sla`: Cảnh báo các ticket đang hoặc sắp vi phạm ngưỡng SLA cam kết.
+  - `/sla` hoặc `/check`: Cảnh báo các ticket đang vi phạm/sắp vi phạm SLA xử lý, trễ SLA phản hồi 30p, hoặc đang thiếu trường thông tin bắt buộc (`*`).
   - `/help` hoặc `/start`: Hiển thị bảng trợ giúp và danh sách cú pháp lệnh.
 - **Cơ chế nhận & tạm ngưng ticket từ xa (Two-Way Remote Actions):**
   - Kỹ thuật viên nhấn `[🙋 Nhận ticket]` hoặc `[⏸️ Tạm ngưng]` trên ứng dụng Telegram điện thoại hoặc máy tính.
@@ -321,7 +321,7 @@ Hệ thống ưu tiên tối đa tính đúng đắn và tốc độ phát hiệ
 ## 7. Hướng dẫn cài đặt & Triển khai
 
 ### 7.1. Cài đặt người dùng cuối
-1. Tải bộ cài đặt mới nhất: `dist/FTMS-Companion-Setup-1.0.69.exe` hoặc tải trực tiếp tại [GitHub Releases](https://github.com/0xAndyNew/FTMS-FPT/releases).
+1. Tải bộ cài đặt mới nhất: `dist/FTMS-Companion-Setup-1.0.70.exe` hoặc tải trực tiếp tại [GitHub Releases](https://github.com/0xAndyNew/FTMS-FPT/releases).
 2. Chạy file cài đặt với quyền Administrator (nếu máy chưa có WebView2 Runtime, bộ cài sẽ tự động tải và cài đặt Microsoft Edge WebView2 ngầm).
 3. Làm theo hướng dẫn trên màn hình để hoàn tất. Biểu tượng ứng dụng sẽ xuất hiện trong Start Menu và Desktop (nếu tùy chọn).
 
@@ -375,7 +375,7 @@ Chạy script PowerShell đi kèm để tự động publish single-file và đ�
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\installer\build-installer.ps1
 ```
-Bộ cài đặt hoàn chỉnh `FTMS-Companion-Setup-1.0.69.exe` sẽ được tạo trong thư mục `D:\FTMS-FPT\dist`.
+Bộ cài đặt hoàn chỉnh `FTMS-Companion-Setup-1.0.70.exe` sẽ được tạo trong thư mục `D:\FTMS-FPT\dist`.
 
 ---
 
@@ -450,4 +450,4 @@ Thư mục này bao gồm:
 
 ---
 
-*Tài liệu được cập nhật tự động và kiểm tra toàn diện cho phiên bản FTMS Companion 1.0.69.*
+*Tài liệu được cập nhật tự động và kiểm tra toàn diện cho phiên bản FTMS Companion 1.0.70.*

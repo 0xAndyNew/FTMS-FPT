@@ -51,6 +51,7 @@ public partial class CompactWindow : Window
     private Task _statusMutationSync = Task.CompletedTask;
     private DateTimeOffset _lastUserActivity = DateTimeOffset.MinValue;
     private System.Windows.Forms.NotifyIcon? _trayIcon;
+    private SlaComplianceWindow? _slaComplianceWindow;
     private bool _allowClose;
 
     public CompactWindow()
@@ -790,6 +791,54 @@ public partial class CompactWindow : Window
         new AboutWindow { Owner = this }.ShowDialog();
     }
 
+    private void OpenSlaCompliance(object sender, RoutedEventArgs e)
+    {
+        MarkUserActivity();
+        ShowSlaComplianceWindow();
+    }
+
+    private void OnSlaSectionClick(object sender, MouseButtonEventArgs e)
+    {
+        MarkUserActivity();
+        ShowSlaComplianceWindow();
+    }
+
+    private void ShowSlaComplianceWindow()
+    {
+        if (_slaComplianceWindow is not null)
+        {
+            _slaComplianceWindow.RefreshList();
+            if (_slaComplianceWindow.WindowState == WindowState.Minimized)
+                _slaComplianceWindow.WindowState = WindowState.Normal;
+            _slaComplianceWindow.Activate();
+            return;
+        }
+
+        var window = new SlaComplianceWindow(
+            () => _monitor?.GetActiveSnapshots() ?? [],
+            () => _activeAccountId,
+            OpenTicketInBrowser)
+        {
+            Owner = this
+        };
+        window.Closed += (_, _) => _slaComplianceWindow = null;
+        _slaComplianceWindow = window;
+        window.Show();
+    }
+
+    private void OpenTicketInBrowser(string code)
+    {
+        if (string.IsNullOrWhiteSpace(code) || FtmsWebView.CoreWebView2 is null) return;
+        var isCase = code.StartsWith("CA", StringComparison.OrdinalIgnoreCase) ||
+                     code.StartsWith("AL", StringComparison.OrdinalIgnoreCase);
+        var url = isCase
+            ? $"https://ftms.fpt.net/ihub/case/edit/{Uri.EscapeDataString(code)}"
+            : $"https://ftms.fpt.net/ihub/react/request/edit/{Uri.EscapeDataString(code)}";
+        RestoreFromTray();
+        FtmsWebView.Source = new Uri(url);
+        MonitorText.Text = $"Đang mở {code} trên FTMS lúc {DateTime.Now:HH:mm:ss}";
+    }
+
     private void OnMonitorTextClick(object sender, MouseButtonEventArgs e)
     {
         CopyCurrentLog();
@@ -1128,7 +1177,7 @@ public partial class CompactWindow : Window
                 helpText.AppendLine();
                 helpText.AppendLine("• <code>/new</code> hoặc <code>/chuanhan</code>: Tra cứu ticket chưa nhận (kèm nút nhận nhanh).");
                 helpText.AppendLine("• <code>/my</code> hoặc <code>/cuatoi</code>: Tra cứu ticket đang xử lý của bạn.");
-                helpText.AppendLine("• <code>/sla</code>: Tra cứu ticket sắp hoặc đã vi phạm SLA.");
+                helpText.AppendLine("• <code>/sla</code> hoặc <code>/check</code>: Tra cứu ticket vi phạm SLA, trễ 30p hoặc thiếu thông tin.");
                 helpText.AppendLine("• <code>/help</code>: Hướng dẫn các lệnh bot.");
                 return Task.FromResult<TelegramCommandResponse?>(new TelegramCommandResponse(helpText.ToString().Trim()));
             }
@@ -1246,47 +1295,12 @@ public partial class CompactWindow : Window
                 return Task.FromResult<TelegramCommandResponse?>(new TelegramCommandResponse(sb.ToString().Trim(), buttons.ToArray()));
             }
 
-            case "/sla":
+            case "/sla" or "/check" or "/thieu":
             {
                 if (monitor is null)
                     return Task.FromResult<TelegramCommandResponse?>(new TelegramCommandResponse("⚠️ <i>Hệ thống giám sát đang khởi động, vui lòng thử lại sau giây lát...</i>"));
 
-                var active = monitor.GetActiveSnapshots();
-                var slaTickets = active.Where(x => x.SlaType is 2 or 3)
-                    .OrderByDescending(x => x.SlaType)
-                    .ThenBy(x => x.SlaDeviationMinutes)
-                    .ToList();
-
-                if (slaTickets.Count == 0)
-                {
-                    return Task.FromResult<TelegramCommandResponse?>(new TelegramCommandResponse(
-                        "✅ <b>Tuyệt vời! Hiện tại phòng TOC không có ticket nào vi phạm hoặc sắp vi phạm SLA.</b>"));
-                }
-
-                var sb = new StringBuilder();
-                sb.AppendLine($"🚨 <b>CẢNH BÁO SLA PHÒNG TOC ({slaTickets.Count}):</b>");
-                sb.AppendLine();
-
-                var buttons = new List<object[]>();
-                var maxDisplay = Math.Min(slaTickets.Count, 5);
-                for (var i = 0; i < maxDisplay; i++)
-                {
-                    var t = slaTickets[i];
-                    var slaLabel = t.SlaType == 3 ? "🔴 ĐÃ VI PHẠM" : "🟠 SẮP VI PHẠM";
-                    var slaTime = t.SlaDeviationMinutes is not null
-                        ? (t.SlaType == 3 ? $"{Math.Abs(t.SlaDeviationMinutes.Value)} phút" : $"còn {t.SlaDeviationMinutes.Value} phút")
-                        : "";
-                    var assignee = WebUtility.HtmlEncode(string.IsNullOrWhiteSpace(t.AssigneeName) ? "Chưa nhận" : t.AssigneeName.Trim());
-
-                    sb.AppendLine($"{i + 1}. 🆔 <code>{t.Code}</code> - {slaLabel} ({slaTime})");
-                    sb.AppendLine($"   👨‍💼 Xử lý: {assignee}");
-
-                    var route = t.Code.StartsWith("CA", StringComparison.OrdinalIgnoreCase) || t.Code.StartsWith("AL", StringComparison.OrdinalIgnoreCase) ? "case" : "request";
-                    var openUrl = $"https://ftms.fpt.net/ihub/{route}/edit/{Uri.EscapeDataString(t.Code)}";
-                    buttons.Add([new { text = $"🔎 Mở {t.Code}", url = openUrl }]);
-                }
-
-                return Task.FromResult<TelegramCommandResponse?>(new TelegramCommandResponse(sb.ToString().Trim(), buttons.ToArray()));
+                return Task.FromResult<TelegramCommandResponse?>(SlaTelegramFormatter.BuildSlaCommandResponse(monitor.GetActiveSnapshots()));
             }
 
             default:
@@ -1310,6 +1324,7 @@ public partial class CompactWindow : Window
             PersonalClosedTodayValue.Text = "—";
             SlaRiskValue.Text = "—";
             SlaViolatedValue.Text = "—";
+            RefreshSlaComplianceSummary();
             System.Windows.Automation.AutomationProperties.SetName(DashboardCard,
                 $"Ticket mới tất cả: {s.New}. Đang nhận diện người dùng. Chưa có dữ liệu SLA cá nhân.");
             return;
@@ -1325,10 +1340,51 @@ public partial class CompactWindow : Window
         PersonalClosedTodayValue.Text = s.PersonalClosedToday.ToString("N0");
         SlaRiskValue.Text = s.SlaRisk.ToString("N0");
         SlaViolatedValue.Text = s.SlaViolated.ToString("N0");
+        RefreshSlaComplianceSummary();
         System.Windows.Automation.AutomationProperties.SetName(DashboardCard,
             $"Ticket mới tất cả: {s.New}. Công việc của {userName}: {s.PersonalAssigned} phân công, " +
             $"{s.PersonalInProgress} đang thực hiện, {s.PersonalPaused} tạm ngưng, {s.PersonalClosedToday} đã đóng hôm nay. " +
             $"SLA của {userName}: {s.SlaRisk} sắp hạn, {s.SlaViolated} quá hạn.");
+    }
+
+    private void RefreshSlaComplianceSummary()
+    {
+        var snapshots = _monitor?.GetActiveSnapshots() ?? [];
+        var now = DateTimeOffset.UtcNow;
+        var reports = snapshots
+            .Where(t => !t.Status.IsTerminal())
+            .Select(t => SlaComplianceAnalyzer.Evaluate(t, now))
+            .Where(r => r.HasAnyIssue)
+            .ToList();
+
+        var totalIssues = reports.Count;
+        var hasViolated = reports.Any(r => r.Severity == SlaIssueSeverity.Violated);
+        var hasWarning = reports.Any(r => r.Severity is SlaIssueSeverity.Warning or SlaIssueSeverity.MissingInfo);
+
+        SlaAlertCountText.Text = totalIssues.ToString("N0");
+        if (hasViolated)
+        {
+            SlaAlertCountBadge.Background = new System.Windows.Media.SolidColorBrush(
+                (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FEE2E2"));
+            SlaAlertCountText.Foreground = new System.Windows.Media.SolidColorBrush(
+                (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#B91C1C"));
+        }
+        else if (hasWarning)
+        {
+            SlaAlertCountBadge.Background = new System.Windows.Media.SolidColorBrush(
+                (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#FEF3C7"));
+            SlaAlertCountText.Foreground = new System.Windows.Media.SolidColorBrush(
+                (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#B45309"));
+        }
+        else
+        {
+            SlaAlertCountBadge.Background = new System.Windows.Media.SolidColorBrush(
+                (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#F3F4F6"));
+            SlaAlertCountText.Foreground = new System.Windows.Media.SolidColorBrush(
+                (System.Windows.Media.Color)System.Windows.Media.ColorConverter.ConvertFromString("#4B5563"));
+        }
+
+        _slaComplianceWindow?.RefreshList();
     }
 
 }
