@@ -530,40 +530,43 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
         var activeCodes = new HashSet<string>(apiTickets.Select(x => x.Code), StringComparer.OrdinalIgnoreCase);
         var missingMonitored = _active.Keys.Where(code => !activeCodes.Contains(code)).ToList();
 
-        if (missingMonitored.Count > 0 && !historyDue)
+        if (missingMonitored.Count > 0)
         {
-            var needHistoryProbe = missingMonitored.Any(code =>
-                !_missingMonitoredAttempts.TryGetValue(code, out var attempts) || attempts <= 2);
-
-            if (needHistoryProbe)
+            if (!historyDue)
             {
-                var closedTickets = await client.GetClosedTicketsAsync(cancellationToken);
-                _lastHistoryFetch = DateTimeOffset.UtcNow;
-                foreach (var item in closedTickets)
+                var needHistoryProbe = missingMonitored.Any(code =>
+                    !_missingMonitoredAttempts.TryGetValue(code, out var attempts) || attempts <= 2);
+
+                if (needHistoryProbe)
                 {
-                    if (_active.TryGetValue(item.Code, out var existingActive))
+                    var closedTickets = await client.GetClosedTicketsAsync(cancellationToken);
+                    _lastHistoryFetch = DateTimeOffset.UtcNow;
+                    foreach (var item in closedTickets)
                     {
-                        _closedCache[item.Code] = existingActive with
+                        if (_active.TryGetValue(item.Code, out var existingActive))
                         {
-                            Status = item.Status,
-                            UpdatedAt = item.UpdatedAt ?? item.ClosedAt ?? existingActive.UpdatedAt,
-                            ClosedAt = item.ClosedAt ?? item.UpdatedAt ?? existingActive.UpdatedAt,
-                            ClosedByName = item.ClosedByName ?? item.UpdatedBy ?? existingActive.ClosedByName,
-                            ClosedByUserId = item.ClosedByUserId ?? existingActive.ClosedByUserId,
-                            AssigneeId = (item.AssigneeId is not null and not 0) ? item.AssigneeId : existingActive.AssigneeId,
-                            AssigneeName = (!string.IsNullOrWhiteSpace(item.AssigneeName) && item.AssigneeName.Trim() != "---" && item.AssigneeName.Trim() != "Chưa nhận")
-                                ? item.AssigneeName : existingActive.AssigneeName,
-                            CreatedAt = existingActive.CreatedAt ?? item.CreatedAt,
-                            DepartmentId = item.DepartmentId ?? existingActive.DepartmentId,
-                            DepartmentName = !string.IsNullOrWhiteSpace(item.DepartmentName) ? item.DepartmentName : existingActive.DepartmentName,
-                            Title = !string.IsNullOrWhiteSpace(existingActive.Title) ? existingActive.Title : item.Title,
-                            LatestEmail = TicketChangeDetector.SelectEmail(item.LatestEmail, existingActive.LatestEmail),
-                            IsTerminal = true
-                        };
-                    }
-                    else
-                    {
-                        _closedCache[item.Code] = item;
+                            _closedCache[item.Code] = existingActive with
+                            {
+                                Status = item.Status,
+                                UpdatedAt = item.UpdatedAt ?? item.ClosedAt ?? existingActive.UpdatedAt,
+                                ClosedAt = item.ClosedAt ?? item.UpdatedAt ?? existingActive.UpdatedAt,
+                                ClosedByName = item.ClosedByName ?? item.UpdatedBy ?? existingActive.ClosedByName,
+                                ClosedByUserId = item.ClosedByUserId ?? existingActive.ClosedByUserId,
+                                AssigneeId = (item.AssigneeId is not null and not 0) ? item.AssigneeId : existingActive.AssigneeId,
+                                AssigneeName = (!string.IsNullOrWhiteSpace(item.AssigneeName) && item.AssigneeName.Trim() != "---" && item.AssigneeName.Trim() != "Chưa nhận")
+                                    ? item.AssigneeName : existingActive.AssigneeName,
+                                CreatedAt = existingActive.CreatedAt ?? item.CreatedAt,
+                                DepartmentId = item.DepartmentId ?? existingActive.DepartmentId,
+                                DepartmentName = !string.IsNullOrWhiteSpace(item.DepartmentName) ? item.DepartmentName : existingActive.DepartmentName,
+                                Title = !string.IsNullOrWhiteSpace(existingActive.Title) ? existingActive.Title : item.Title,
+                                LatestEmail = TicketChangeDetector.SelectEmail(item.LatestEmail, existingActive.LatestEmail),
+                                IsTerminal = true
+                            };
+                        }
+                        else
+                        {
+                            _closedCache[item.Code] = item;
+                        }
                     }
                 }
             }
@@ -616,7 +619,8 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
             }
         }
 
-        foreach (var activeCode in _active.Keys)
+        var evictedMissing = new List<string>();
+        foreach (var activeCode in _active.Keys.ToList())
         {
             if (tickets.Any(x => string.Equals(x.Code, activeCode, StringComparison.OrdinalIgnoreCase)))
                 continue;
@@ -651,24 +655,24 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
             }
             else if (_missingMonitoredAttempts.TryGetValue(activeCode, out var attempts) &&
                      _active.TryGetValue(activeCode, out var existingTracked) &&
-                     existingTracked.Status != TicketStatus.Completed &&
                      (attempts == 2 || (attempts > 2 && attempts % 15 == 0)))
             {
                 try
                 {
                     using var probeCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-                    probeCts.CancelAfter(TimeSpan.FromMilliseconds(1500));
-                    var history = await client.GetLatestStatusHistoryAsync(activeCode, TicketStatus.Closed, probeCts.Token);
-                    // Chỉ tạo Closed khi có bằng chứng authoritative từ history API
+                    probeCts.CancelAfter(TimeSpan.FromMilliseconds(2000));
+                    var history = existingTracked.Status != TicketStatus.Completed
+                        ? await client.GetLatestStatusHistoryAsync(activeCode, TicketStatus.Closed, probeCts.Token)
+                        : null;
                     if (history?.OccurredAt is not null)
                     {
                         var resolvedStatus = history.Status != TicketStatus.New ? history.Status : TicketStatus.Closed;
                         var isTerminal = resolvedStatus.IsTerminal(settings.UnprocessedIsTerminal);
-                        var fallbackClosed = _active[activeCode] with
+                        var fallbackClosed = existingTracked with
                         {
                             Status = resolvedStatus,
                             UpdatedAt = history.OccurredAt,
-                            ClosedAt = resolvedStatus == TicketStatus.Closed ? history.OccurredAt : _active[activeCode].ClosedAt,
+                            ClosedAt = resolvedStatus == TicketStatus.Closed ? history.OccurredAt : existingTracked.ClosedAt,
                             ClosedByName = history.Actor,
                             IsTerminal = isTerminal
                         };
@@ -679,14 +683,63 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
                             _missingMonitoredAttempts[activeCode] = 0;
                         }
                     }
-                    // Nếu history trả null/không có OccurredAt → KHÔNG tạo synthetic Closed
-                    // Ticket sẽ được giữ lại trong _active cho đến khi có xác nhận đóng thật
+                    else
+                    {
+                        var probe = await client.ProbeMissingTicketAsync(activeCode, probeCts.Token);
+                        if (probe is not null)
+                        {
+                            if (!probe.Exists)
+                            {
+                                evictedMissing.Add(activeCode);
+                            }
+                            else if (probe.Status is TicketStatus probedStatus &&
+                                     probedStatus.IsTerminal(settings.UnprocessedIsTerminal))
+                            {
+                                var terminalAt = probe.UpdatedAt ?? existingTracked.UpdatedAt ?? DateTimeOffset.UtcNow;
+                                var fallbackTerminal = existingTracked with
+                                {
+                                    Status = probedStatus,
+                                    UpdatedAt = terminalAt,
+                                    ClosedAt = probedStatus == TicketStatus.Closed ? terminalAt : existingTracked.ClosedAt,
+                                    IsTerminal = true
+                                };
+                                tickets.Add(fallbackTerminal);
+                                if (probedStatus == TicketStatus.Closed) _closedCache[activeCode] = fallbackTerminal;
+                            }
+                            else if ((probe.Status == TicketStatus.Completed || existingTracked.Status == TicketStatus.Completed) &&
+                                     (probe.UpdatedAt ?? existingTracked.UpdatedAt) is DateTimeOffset completedAt &&
+                                     DateTimeOffset.UtcNow - completedAt > TimeSpan.FromHours(12))
+                            {
+                                evictedMissing.Add(activeCode);
+                            }
+                            else if (!string.IsNullOrWhiteSpace(probe.DepartmentName) &&
+                                     !TicketNotificationFilter.IsTargetDepartment(probe.DepartmentName))
+                            {
+                                evictedMissing.Add(activeCode);
+                            }
+                        }
+                    }
                 }
                 catch
                 {
                     // API lỗi hoặc timeout → KHÔNG tạo synthetic Closed, giữ ticket trong _active
                     // Sẽ retry ở poll kế tiếp
                 }
+            }
+        }
+
+        if (evictedMissing.Count > 0)
+        {
+            var evictedAt = DateTimeOffset.UtcNow;
+            foreach (var code in evictedMissing)
+            {
+                lock (_active)
+                {
+                    _active.Remove(code);
+                    _terminalTombstones[code] = evictedAt;
+                }
+                _missingMonitoredAttempts.Remove(code);
+                await store.MarkTerminalAsync(code, evictedAt, cancellationToken);
             }
         }
 

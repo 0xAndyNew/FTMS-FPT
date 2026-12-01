@@ -1608,6 +1608,122 @@ public sealed class WebViewFtmsClient(WebView2 webView, string ftmsUrl) : IFtmsC
         catch (JsonException) { return null; }
     }
 
+    public async Task<MissingTicketProbe?> ProbeMissingTicketAsync(string ticketCode, CancellationToken cancellationToken)
+    {
+        var normalizedCode = ticketCode?.Trim() ?? string.Empty;
+        if (string.IsNullOrWhiteSpace(normalizedCode))
+            return new MissingTicketProbe(false);
+
+        var code = JsonSerializer.Serialize(normalizedCode);
+        var script = $$"""
+            (async () => {
+              const code = {{code}};
+              const isCase = /^(CA|AL)/i.test(code);
+              const numberOf = value => {
+                const parsed = Number(value);
+                return value === null || value === undefined || value === '' || !Number.isFinite(parsed) ? null : parsed;
+              };
+              const statusMap = { 'mới': 0, 'tạo mới': 0, 'new': 0, 'phân công': 1, 'assigned': 1,
+                'đang thực hiện': 2, 'đang xử lý': 2, 'in progress': 2, 'hoàn thành': 3, 'completed': 3,
+                'tạm ngưng': 4, 'paused': 4, 'đóng': 5, 'đã đóng': 5, 'closed': 5,
+                'hủy': 7, 'đã hủy': 7, 'cancelled': 7, 'không xử lý': 8 };
+              const statusOf = row => {
+                const numeric = numberOf(row?.status ?? row?.Status ?? row?.statusId ?? row?.StatusId);
+                if (numeric !== null) return numeric;
+                const name = String(row?.statusName ?? row?.StatusName ?? row?.statusText ?? row?.StatusText ?? '')
+                  .trim().toLocaleLowerCase('vi-VN');
+                return statusMap[name] ?? null;
+              };
+              const parseDate = value => {
+                if (!value) return null;
+                const parsed = new Date(value);
+                return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+              };
+              try {
+                if (!isCase) {
+                  const response = await fetch('/ihub/request/GetMutipleDetail?code=' + encodeURIComponent(code), {
+                    credentials: 'same-origin', cache: 'no-store',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' }
+                  });
+                  if (/\/id\/login|\/adfs\//i.test(new URL(response.url).pathname))
+                    return JSON.stringify(null);
+                  if (response.status === 404)
+                    return JSON.stringify({ exists: false });
+                  if (!response.ok)
+                    return JSON.stringify(null);
+                  const payload = await response.json();
+                  if (!payload || typeof payload !== 'object' || !('request' in payload))
+                    return JSON.stringify(null);
+                  if (payload.request === null)
+                    return JSON.stringify({ exists: false });
+                  const req = payload.request;
+                  return JSON.stringify({
+                    exists: true,
+                    status: statusOf(req),
+                    departmentName: req.departmentName || req.DepartmentName || req.department || req.Department || null,
+                    updatedAt: parseDate(req.updateDate || req.UpdateDate || req.createDate || req.CreateDate)
+                  });
+                }
+
+                const body = new URLSearchParams({ take: '20', skip: '0', page: '1', pageSize: '20',
+                  search: code, isMyTicket: '', isAkabot: '', strStatus: '', strRegionID: '', linkDeptId: '',
+                  alarmType: '0', isSortByDate: '' });
+                const response = await fetch('/ihub/case/GetListCasesV12', {
+                  method: 'POST', credentials: 'same-origin', cache: 'no-store',
+                  headers: { 'Content-Type': 'application/x-www-form-urlencoded; charset=UTF-8',
+                    'X-Requested-With': 'XMLHttpRequest' },
+                  body: body.toString()
+                });
+                if (/\/id\/login|\/adfs\//i.test(new URL(response.url).pathname) || !response.ok)
+                  return JSON.stringify(null);
+                const payload = await response.json();
+                const rows = Array.isArray(payload) ? payload : (payload?.data ?? payload?.Data ?? payload?.rows ?? payload?.Rows);
+                if (!Array.isArray(rows)) return JSON.stringify(null);
+                const row = rows.find(x => String(x?.code ?? x?.Code ?? x?.caseCode ?? x?.CaseCode ?? '').trim().toLocaleUpperCase('vi-VN') === code.toLocaleUpperCase('vi-VN'));
+                if (!row) return JSON.stringify({ exists: false });
+                return JSON.stringify({
+                  exists: true,
+                  status: statusOf(row),
+                  departmentName: row.departmentName || row.DepartmentName || row.department || row.Department || null,
+                  updatedAt: parseDate(row.updateDate || row.UpdateDate || row.createDate || row.CreateDate)
+                });
+              } catch {
+                return JSON.stringify(null);
+              }
+            })()
+            """;
+        try
+        {
+            var json = await ExecuteAsyncJsonStringAsync(script, cancellationToken);
+            if (string.IsNullOrWhiteSpace(json) || json == "null") return null;
+            using var document = JsonDocument.Parse(json);
+            var root = document.RootElement;
+            if (root.ValueKind == JsonValueKind.String)
+            {
+                using var nested = JsonDocument.Parse(root.GetString() ?? "null");
+                root = nested.RootElement.Clone();
+            }
+            if (root.ValueKind != JsonValueKind.Object) return null;
+            if (!root.TryGetProperty("exists", out var existsValue) ||
+                (existsValue.ValueKind != JsonValueKind.True && existsValue.ValueKind != JsonValueKind.False))
+                return null;
+            var exists = existsValue.GetBoolean();
+            TicketStatus? status = root.TryGetProperty("status", out var statusValue) &&
+                statusValue.TryGetInt32(out var statusInt) && Enum.IsDefined(typeof(TicketStatus), statusInt)
+                ? (TicketStatus)statusInt
+                : null;
+            var departmentName = root.TryGetProperty("departmentName", out var deptValue) && deptValue.ValueKind == JsonValueKind.String
+                ? deptValue.GetString()
+                : null;
+            DateTimeOffset? updatedAt = root.TryGetProperty("updatedAt", out var updValue) && updValue.ValueKind == JsonValueKind.String &&
+                DateTimeOffset.TryParse(updValue.GetString(), out var parsedUpd)
+                ? parsedUpd
+                : null;
+            return new MissingTicketProbe(exists, status, departmentName, updatedAt);
+        }
+        catch { return null; }
+    }
+
     public Task BeginLoginRecoveryAsync(CancellationToken cancellationToken)
     {
         InvalidateCurrentUser();

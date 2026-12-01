@@ -56,6 +56,8 @@ public static class LatestEmailExtensions
 
 public sealed record StatusHistoryEntry(TicketStatus Status, DateTimeOffset? OccurredAt, string? Actor, string? Note = null);
 
+public sealed record MissingTicketProbe(bool Exists, TicketStatus? Status = null, string? DepartmentName = null, DateTimeOffset? UpdatedAt = null);
+
 public enum TicketClaimStatus
 {
     Claimed,

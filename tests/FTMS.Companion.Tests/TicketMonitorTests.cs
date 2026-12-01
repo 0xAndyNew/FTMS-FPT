@@ -97,6 +97,98 @@ public sealed class TicketMonitorTests
     }
 
     [Fact]
+    public async Task Poll_WhenMissingTicketNoLongerExistsOnFtms_EvictsFromActiveAndMarksTerminalWithoutAlert()
+    {
+        var user = new CurrentUserIdentity(42, "HieuDX2", null, null);
+        var ghost = new TicketSnapshot
+        {
+            Code = "IN202611300029",
+            Status = TicketStatus.InProgress,
+            AssigneeId = 42,
+            DepartmentName = "TOC - Phòng Dịch vụ Data Center",
+            SlaType = 3,
+            SlaDeviationMinutes = 11
+        };
+        var client = new FakeFtmsClient(user, [])
+        {
+            ProbeHandler = (_, _) => Task.FromResult<MissingTicketProbe?>(new MissingTicketProbe(false))
+        };
+        var store = new MemoryStore();
+        store.InitialSnapshots[ghost.Code] = ghost;
+        var monitor = new TicketMonitor(client, store, new NullSender(), new TicketChangeDetector(), new AppSettings());
+        DashboardSummary? latestSummary = null;
+        monitor.SummaryChanged += s => latestSummary = s;
+
+        await monitor.InitializeAsync(CancellationToken.None);
+        await monitor.SyncNowAsync(CancellationToken.None); // attempts = 1
+        Assert.Single(monitor.GetActiveSnapshots());
+
+        await monitor.SyncNowAsync(CancellationToken.None); // attempts = 2 -> probes & evicts
+
+        Assert.Empty(monitor.GetActiveSnapshots());
+        Assert.Contains("IN202611300029", store.MarkedTerminalCodes);
+        Assert.NotNull(latestSummary);
+        Assert.Equal(0, latestSummary.SlaViolated);
+        Assert.Empty(store.SavedMessages);
+    }
+
+    [Fact]
+    public async Task Poll_WhenMissingTicketProbeIsIndeterminate_KeepsTicketInActive()
+    {
+        var user = new CurrentUserIdentity(42, "HieuDX2", null, null);
+        var active = new TicketSnapshot
+        {
+            Code = "IN202612010001",
+            Status = TicketStatus.InProgress,
+            AssigneeId = 42,
+            DepartmentName = "TOC - Phòng Dịch vụ Data Center"
+        };
+        var client = new FakeFtmsClient(user, [])
+        {
+            ProbeHandler = (_, _) => Task.FromResult<MissingTicketProbe?>(null)
+        };
+        var store = new MemoryStore();
+        store.InitialSnapshots[active.Code] = active;
+        var monitor = new TicketMonitor(client, store, new NullSender(), new TicketChangeDetector(), new AppSettings());
+
+        await monitor.InitializeAsync(CancellationToken.None);
+        await monitor.SyncNowAsync(CancellationToken.None);
+        await monitor.SyncNowAsync(CancellationToken.None);
+
+        Assert.Single(monitor.GetActiveSnapshots());
+        Assert.Empty(store.MarkedTerminalCodes);
+    }
+
+    [Fact]
+    public async Task Poll_WhenMissingTicketTransferredToOtherDept_EvictsFromActive()
+    {
+        var user = new CurrentUserIdentity(42, "HieuDX2", null, null);
+        var moved = new TicketSnapshot
+        {
+            Code = "IN202612010002",
+            Status = TicketStatus.InProgress,
+            AssigneeId = 42,
+            DepartmentName = "TOC - Phòng Dịch vụ Data Center",
+            SlaType = 2
+        };
+        var client = new FakeFtmsClient(user, [])
+        {
+            ProbeHandler = (_, _) => Task.FromResult<MissingTicketProbe?>(
+                new MissingTicketProbe(true, TicketStatus.InProgress, "Phòng Hỗ Trợ Khác"))
+        };
+        var store = new MemoryStore();
+        store.InitialSnapshots[moved.Code] = moved;
+        var monitor = new TicketMonitor(client, store, new NullSender(), new TicketChangeDetector(), new AppSettings());
+
+        await monitor.InitializeAsync(CancellationToken.None);
+        await monitor.SyncNowAsync(CancellationToken.None);
+        await monitor.SyncNowAsync(CancellationToken.None);
+
+        Assert.Empty(monitor.GetActiveSnapshots());
+        Assert.Contains("IN202612010002", store.MarkedTerminalCodes);
+    }
+
+    [Fact]
     public async Task FallsBackToCloserNameOnlyWhenCloserIdIsMissing()
     {
         var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7));
@@ -1188,8 +1280,11 @@ public sealed class TicketMonitorTests
             return LatestEmailByCall?.Invoke(GetLatestEmailCallCount, cancellationToken) ??
                 Task.FromResult(LatestEmail);
         }
+        public Func<string, CancellationToken, Task<MissingTicketProbe?>>? ProbeHandler { get; set; }
         public Task<StatusHistoryEntry?> GetLatestStatusHistoryAsync(string ticketCode, TicketStatus status, CancellationToken cancellationToken) =>
             Task.FromResult<StatusHistoryEntry?>(null);
+        public Task<MissingTicketProbe?> ProbeMissingTicketAsync(string ticketCode, CancellationToken cancellationToken) =>
+            ProbeHandler?.Invoke(ticketCode, cancellationToken) ?? Task.FromResult<MissingTicketProbe?>(null);
         public Task BeginLoginRecoveryAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
@@ -1239,7 +1334,12 @@ public sealed class TicketMonitorTests
             return Task.CompletedTask;
         }
         public HashSet<(string Code, string Type, string Disc)> RecordedNotifications { get; } = [];
-        public Task MarkTerminalAsync(string code, DateTimeOffset terminalAt, CancellationToken cancellationToken) => Task.CompletedTask;
+        public List<string> MarkedTerminalCodes { get; } = [];
+        public Task MarkTerminalAsync(string code, DateTimeOffset terminalAt, CancellationToken cancellationToken)
+        {
+            MarkedTerminalCodes.Add(code);
+            return Task.CompletedTask;
+        }
         public Task<bool> HasNotificationAsync(string ticketCode, string notificationType, string discriminator, CancellationToken cancellationToken) =>
             Task.FromResult(RecordedNotifications.Contains((ticketCode, notificationType, discriminator)));
         public Task RecordNotificationAsync(string ticketCode, string notificationType, string discriminator, CancellationToken cancellationToken)

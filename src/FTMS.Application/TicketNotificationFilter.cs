@@ -14,8 +14,11 @@ public static class TicketNotificationFilter
         var ticket = item.Snapshot;
         var department = !string.IsNullOrWhiteSpace(ticket.DepartmentName)
             ? ticket.DepartmentName : previous?.DepartmentName;
-        return NormalizeDepartment(department) == RequiredDepartment;
+        return IsTargetDepartment(department);
     }
+
+    public static bool IsTargetDepartment(string? departmentName) =>
+        NormalizeDepartment(departmentName) == RequiredDepartment;
 
     private static string NormalizeDepartment(string? value)
     {

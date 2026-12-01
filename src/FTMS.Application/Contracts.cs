@@ -16,6 +16,8 @@ public interface IFtmsClient
         Task.FromResult(new TicketActionResult(TicketActionStatus.NotAllowed, "Chưa hỗ trợ tạm ngưng"));
     Task<LatestEmail?> GetLatestEmailAsync(string ticketCode, CancellationToken cancellationToken);
     Task<StatusHistoryEntry?> GetLatestStatusHistoryAsync(string ticketCode, TicketStatus status, CancellationToken cancellationToken);
+    Task<MissingTicketProbe?> ProbeMissingTicketAsync(string ticketCode, CancellationToken cancellationToken) =>
+        Task.FromResult<MissingTicketProbe?>(null);
     Task BeginLoginRecoveryAsync(CancellationToken cancellationToken);
 }
 
