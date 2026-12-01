@@ -13,21 +13,27 @@ public partial class SlaComplianceWindow : Window
     private readonly Func<IReadOnlyList<TicketSnapshot>> _getSnapshots;
     private readonly Func<long?> _getCurrentUserId;
     private readonly Action<string> _openTicket;
+    private readonly bool _initialized;
+    private bool _closed;
 
     public SlaComplianceWindow(
         Func<IReadOnlyList<TicketSnapshot>> getSnapshots,
         Func<long?> getCurrentUserId,
         Action<string> openTicket)
     {
-        InitializeComponent();
         _getSnapshots = getSnapshots;
         _getCurrentUserId = getCurrentUserId;
         _openTicket = openTicket;
+        InitializeComponent();
+        _initialized = true;
+        Closed += (_, _) => _closed = true;
         RefreshList();
     }
 
     public void RefreshList()
     {
+        if (!_initialized || _closed) return;
+
         var snapshots = _getSnapshots()
             .Where(t => !t.Status.IsTerminal())
             .ToList();
