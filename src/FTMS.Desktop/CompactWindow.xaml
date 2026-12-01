@@ -120,7 +120,7 @@
                 </StackPanel>
 
                 <!-- Right Dashboard Telemetry Card (Responsive, Stretches smoothly) -->
-                <Border x:Name="DashboardCard" Grid.Column="1" HorizontalAlignment="Right" MinWidth="480" MaxWidth="720" Height="46"
+                <Border x:Name="DashboardCard" Grid.Column="1" HorizontalAlignment="Right" MinWidth="510" MaxWidth="780" Height="46"
                         Padding="8,3" Background="#F9FAFB" BorderBrush="#E5E7EB" BorderThickness="1" CornerRadius="8" VerticalAlignment="Center"
                         AutomationProperties.Name="Đang tải thông tin dashboard">
                     <Grid>
@@ -129,7 +129,7 @@
                             <ColumnDefinition Width="1"/>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="1"/>
-                            <ColumnDefinition Width="Auto" MinWidth="105"/>
+                            <ColumnDefinition Width="Auto" MinWidth="150"/>
                         </Grid.ColumnDefinitions>
 
                         <!-- 1. Ticket Mới -->
@@ -195,10 +195,10 @@
 
                         <!-- 3. SLA -->
                         <StackPanel Grid.Column="4" VerticalAlignment="Center" Margin="8,0,4,0" Cursor="Hand"
-                                    ToolTip="Bấm để xem chi tiết ticket vi phạm SLA hoặc thiếu thông tin"
+                                    ToolTip="Bấm để xem chi tiết SLA &amp; thiếu thông tin của tôi"
                                     MouseLeftButtonUp="OnSlaSectionClick">
                             <TextBlock Text="SLA CỦA TÔI" FontSize="9" FontWeight="Bold" Foreground="#6B7280" HorizontalAlignment="Center"/>
-                            <UniformGrid Columns="2" Margin="0,2,0,0">
+                            <UniformGrid Columns="3" Margin="0,2,0,0">
                                 <StackPanel HorizontalAlignment="Center" Margin="0,0,4,0">
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                         <Ellipse Width="6" Height="6" Fill="#EAB308" Margin="0,0,3,0" VerticalAlignment="Center"/>
@@ -206,12 +206,19 @@
                                     </StackPanel>
                                     <TextBlock Text="Sắp hạn" FontSize="9" Foreground="#6B7280" HorizontalAlignment="Center"/>
                                 </StackPanel>
-                                <StackPanel HorizontalAlignment="Center" Margin="4,0,0,0">
+                                <StackPanel HorizontalAlignment="Center" Margin="2,0,2,0">
                                     <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
                                         <Ellipse Width="6" Height="6" Fill="#DC2626" Margin="0,0,3,0" VerticalAlignment="Center"/>
                                         <TextBlock x:Name="SlaViolatedValue" Text="0" FontSize="12" FontWeight="Bold" Foreground="#111827"/>
                                     </StackPanel>
                                     <TextBlock Text="Quá hạn" FontSize="9" Foreground="#6B7280" HorizontalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel HorizontalAlignment="Center" Margin="4,0,0,0">
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                        <Ellipse Width="6" Height="6" Fill="#EA580C" Margin="0,0,3,0" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="PersonalMissingValue" Text="0" FontSize="12" FontWeight="Bold" Foreground="#111827"/>
+                                    </StackPanel>
+                                    <TextBlock Text="Thiếu TT" FontSize="9" Foreground="#6B7280" HorizontalAlignment="Center"/>
                                 </StackPanel>
                             </UniformGrid>
                         </StackPanel>

@@ -705,6 +705,11 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
             .Select(x => x.Code)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Count();
+        var evalNow = DateTimeOffset.UtcNow;
+        var personalReports = personal
+            .Where(x => !x.Status.IsTerminal(settings.UnprocessedIsTerminal))
+            .Select(x => SlaComplianceAnalyzer.Evaluate(x, evalNow, settings.UnprocessedIsTerminal))
+            .ToList();
         SummaryChanged?.Invoke(new DashboardSummary(
             tickets.Count,
             tickets.Count(x => (x.Status is TicketStatus.New or TicketStatus.Assigned) &&
@@ -714,13 +719,14 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
             tickets.Count(x => x.Status == TicketStatus.Paused),
             tickets.Count(x => x.Status == TicketStatus.Completed),
             tickets.Count(x => x.Status == TicketStatus.Closed),
-            personal.Count(x => !x.Status.IsTerminal(settings.UnprocessedIsTerminal) && x.SlaType == 2),
-            personal.Count(x => !x.Status.IsTerminal(settings.UnprocessedIsTerminal) && x.SlaType == 3),
+            personalReports.Count(r => r.Severity == SlaIssueSeverity.Warning),
+            personalReports.Count(r => r.Severity == SlaIssueSeverity.Violated),
             currentUser,
             personal.Count(x => x.Status == TicketStatus.Assigned),
             personal.Count(x => x.Status == TicketStatus.InProgress),
             personal.Count(x => x.Status == TicketStatus.Paused),
-            personalClosedToday));
+            personalClosedToday,
+            personalReports.Count(r => r.MissingFields.Count > 0)));
 
         // 2. Enrich notification events, then persist state changes.
         Dictionary<string, TicketSnapshot> previousSnapshots;

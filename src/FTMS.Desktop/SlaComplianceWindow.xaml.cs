@@ -19,14 +19,23 @@ public partial class SlaComplianceWindow : Window
     public SlaComplianceWindow(
         Func<IReadOnlyList<TicketSnapshot>> getSnapshots,
         Func<long?> getCurrentUserId,
-        Action<string> openTicket)
+        Action<string> openTicket,
+        bool initialOnlyMyTickets = false)
     {
         _getSnapshots = getSnapshots;
         _getCurrentUserId = getCurrentUserId;
         _openTicket = openTicket;
         InitializeComponent();
+        OnlyMyTicketsCheck.IsChecked = initialOnlyMyTickets;
         _initialized = true;
         Closed += (_, _) => _closed = true;
+        RefreshList();
+    }
+
+    public void SetOnlyMyTickets(bool onlyMine)
+    {
+        if (!_initialized || _closed) return;
+        OnlyMyTicketsCheck.IsChecked = onlyMine;
         RefreshList();
     }
 

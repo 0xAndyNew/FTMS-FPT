@@ -794,20 +794,20 @@ public partial class CompactWindow : Window
     private void OpenSlaCompliance(object sender, RoutedEventArgs e)
     {
         MarkUserActivity();
-        ShowSlaComplianceWindow();
+        ShowSlaComplianceWindow(onlyMyTickets: false);
     }
 
     private void OnSlaSectionClick(object sender, MouseButtonEventArgs e)
     {
         MarkUserActivity();
-        ShowSlaComplianceWindow();
+        ShowSlaComplianceWindow(onlyMyTickets: true);
     }
 
-    private void ShowSlaComplianceWindow()
+    private void ShowSlaComplianceWindow(bool onlyMyTickets)
     {
         if (_slaComplianceWindow is not null)
         {
-            _slaComplianceWindow.RefreshList();
+            _slaComplianceWindow.SetOnlyMyTickets(onlyMyTickets);
             if (_slaComplianceWindow.WindowState == WindowState.Minimized)
                 _slaComplianceWindow.WindowState = WindowState.Normal;
             _slaComplianceWindow.Activate();
@@ -817,7 +817,8 @@ public partial class CompactWindow : Window
         var window = new SlaComplianceWindow(
             () => _monitor?.GetActiveSnapshots() ?? [],
             () => _activeAccountId,
-            OpenTicketInBrowser)
+            OpenTicketInBrowser,
+            onlyMyTickets)
         {
             Owner = this
         };
@@ -1324,6 +1325,7 @@ public partial class CompactWindow : Window
             PersonalClosedTodayValue.Text = "—";
             SlaRiskValue.Text = "—";
             SlaViolatedValue.Text = "—";
+            PersonalMissingValue.Text = "—";
             RefreshSlaComplianceSummary();
             System.Windows.Automation.AutomationProperties.SetName(DashboardCard,
                 $"Ticket mới tất cả: {s.New}. Đang nhận diện người dùng. Chưa có dữ liệu SLA cá nhân.");
@@ -1340,11 +1342,12 @@ public partial class CompactWindow : Window
         PersonalClosedTodayValue.Text = s.PersonalClosedToday.ToString("N0");
         SlaRiskValue.Text = s.SlaRisk.ToString("N0");
         SlaViolatedValue.Text = s.SlaViolated.ToString("N0");
+        PersonalMissingValue.Text = s.PersonalMissingInfo.ToString("N0");
         RefreshSlaComplianceSummary();
         System.Windows.Automation.AutomationProperties.SetName(DashboardCard,
             $"Ticket mới tất cả: {s.New}. Công việc của {userName}: {s.PersonalAssigned} phân công, " +
             $"{s.PersonalInProgress} đang thực hiện, {s.PersonalPaused} tạm ngưng, {s.PersonalClosedToday} đã đóng hôm nay. " +
-            $"SLA của {userName}: {s.SlaRisk} sắp hạn, {s.SlaViolated} quá hạn.");
+            $"SLA của {userName}: {s.SlaRisk} sắp hạn, {s.SlaViolated} quá hạn, {s.PersonalMissingInfo} thiếu thông tin.");
     }
 
     private void RefreshSlaComplianceSummary()

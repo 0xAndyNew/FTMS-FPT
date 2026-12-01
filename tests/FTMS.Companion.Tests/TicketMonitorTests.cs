@@ -30,6 +30,73 @@ public sealed class TicketMonitorTests
     }
 
     [Fact]
+    public async Task Summary_ComputesPersonalSlaRiskViolatedAndMissingInfoOnlyForLoggedInUser()
+    {
+        var user = new CurrentUserIdentity(42, "HieuDX2", null, null);
+        var client = new FakeFtmsClient(user,
+        [
+            new TicketSnapshot
+            {
+                Code = "RQ-MY-WARN",
+                Status = TicketStatus.InProgress,
+                AssigneeId = 42,
+                Title = "Warn",
+                ContractNumber = "HD1",
+                RequestCatalogName = "Cat1",
+                RequestDetailCatalogName = "Det1",
+                CustomerName = "Cust",
+                Source = 2,
+                RequestLevel = 1,
+                DepartmentId = 86016,
+                SlaType = 2,
+                SlaDeviationMinutes = 4,
+                HasComplianceMetadata = true
+            },
+            new TicketSnapshot
+            {
+                Code = "RQ-MY-VIOLATED-MISSING",
+                Status = TicketStatus.InProgress,
+                AssigneeId = 42,
+                Title = "Violated",
+                DepartmentId = 86016,
+                SlaType = 3,
+                SlaDeviationMinutes = -10,
+                HasComplianceMetadata = true
+            },
+            new TicketSnapshot
+            {
+                Code = "RQ-MY-MISSING-ONLY",
+                Status = TicketStatus.Paused,
+                AssigneeId = 42,
+                Title = "Paused missing",
+                DepartmentId = 86016,
+                SlaType = 4,
+                HasComplianceMetadata = true
+            },
+            new TicketSnapshot
+            {
+                Code = "RQ-OTHER-VIOLATED",
+                Status = TicketStatus.InProgress,
+                AssigneeId = 99,
+                Title = "Other user",
+                SlaType = 3,
+                HasComplianceMetadata = true
+            }
+        ]);
+        var monitor = CreateMonitor(client);
+        DashboardSummary? summary = null;
+        monitor.SummaryChanged += value => summary = value;
+
+        await monitor.InitializeAsync(CancellationToken.None);
+        await monitor.SyncNowAsync(CancellationToken.None);
+
+        Assert.NotNull(summary);
+        Assert.Equal(1, summary.SlaRisk);
+        Assert.Equal(1, summary.SlaViolated);
+        Assert.Equal(2, summary.PersonalMissingInfo);
+    }
+
+    [Fact]
     public async Task FallsBackToCloserNameOnlyWhenCloserIdIsMissing()
     {
         var now = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7));
