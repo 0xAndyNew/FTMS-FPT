@@ -1,5 +1,5 @@
 #define MyAppName "FTMS Companion"
-#define MyAppVersion "1.0.73"
+#define MyAppVersion "1.0.74"
 #define MyAppPublisher "FPT Telecom International"
 #define MyAppPublisherURL "https://fti.fpt.vn"
 #define MyAppSupportURL "https://ftms.fpt.net"

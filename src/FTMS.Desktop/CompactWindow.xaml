@@ -52,6 +52,17 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <Style x:Key="ClickableMetricBorder" TargetType="Border">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="CornerRadius" Value="4"/>
+            <Setter Property="Padding" Value="4,0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="#EEF2F7"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
     </Window.Resources>
     <Grid>
         <Grid.RowDefinitions>
@@ -167,27 +178,39 @@
                                     </StackPanel>
                                     <TextBlock Text="Phân công" FontSize="9" Foreground="#6B7280" HorizontalAlignment="Center"/>
                                 </StackPanel>
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <Ellipse Width="6" Height="6" Fill="#059669" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="PersonalInProgressValue" Text="—" FontSize="12" FontWeight="Bold" Foreground="#111827"/>
+                                <Border Style="{StaticResource ClickableMetricBorder}"
+                                        ToolTip="Bấm để xem danh sách ticket đang làm của tôi"
+                                        MouseLeftButtonUp="OnPersonalInProgressClick">
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Ellipse Width="6" Height="6" Fill="#059669" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="PersonalInProgressValue" Text="—" FontSize="12" FontWeight="Bold" Foreground="#111827"/>
+                                        </StackPanel>
+                                        <TextBlock Text="Đang làm" FontSize="9" Foreground="#6B7280" HorizontalAlignment="Center"/>
                                     </StackPanel>
-                                    <TextBlock Text="Đang làm" FontSize="9" Foreground="#6B7280" HorizontalAlignment="Center"/>
-                                </StackPanel>
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <Ellipse Width="6" Height="6" Fill="#D97706" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="PersonalPausedValue" Text="—" FontSize="12" FontWeight="Bold" Foreground="#111827"/>
+                                </Border>
+                                <Border Style="{StaticResource ClickableMetricBorder}"
+                                        ToolTip="Bấm để xem danh sách ticket đang tạm ngưng của tôi"
+                                        MouseLeftButtonUp="OnPersonalPausedClick">
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Ellipse Width="6" Height="6" Fill="#D97706" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="PersonalPausedValue" Text="—" FontSize="12" FontWeight="Bold" Foreground="#111827"/>
+                                        </StackPanel>
+                                        <TextBlock Text="Tạm ngưng" FontSize="9" Foreground="#6B7280" HorizontalAlignment="Center"/>
                                     </StackPanel>
-                                    <TextBlock Text="Tạm ngưng" FontSize="9" Foreground="#6B7280" HorizontalAlignment="Center"/>
-                                </StackPanel>
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <Ellipse Width="6" Height="6" Fill="#16A34A" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="PersonalClosedTodayValue" Text="—" FontSize="12" FontWeight="Bold" Foreground="#111827"/>
+                                </Border>
+                                <Border Style="{StaticResource ClickableMetricBorder}"
+                                        ToolTip="Bấm để xem danh sách ticket đã đóng hôm nay của tôi"
+                                        MouseLeftButtonUp="OnPersonalClosedTodayClick">
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Ellipse Width="6" Height="6" Fill="#16A34A" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="PersonalClosedTodayValue" Text="—" FontSize="12" FontWeight="Bold" Foreground="#111827"/>
+                                        </StackPanel>
+                                        <TextBlock Text="Đóng hôm nay" FontSize="9" Foreground="#6B7280" HorizontalAlignment="Center"/>
                                     </StackPanel>
-                                    <TextBlock Text="Đóng hôm nay" FontSize="9" Foreground="#6B7280" HorizontalAlignment="Center"/>
-                                </StackPanel>
+                                </Border>
                             </UniformGrid>
                         </Grid>
 

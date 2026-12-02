@@ -58,6 +58,45 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
         }
     }
 
+    public PersonalTicketLists GetPersonalTickets(CurrentUserIdentity? currentUser, DateTimeOffset? now = null)
+    {
+        if (currentUser is null) return PersonalTicketLists.Empty;
+
+        var vietnamToday = (now ?? DateTimeOffset.UtcNow).ToOffset(TimeSpan.FromHours(7)).Date;
+        var currentUserName = NormalizeUserName(currentUser.UserName);
+
+        lock (_active)
+        {
+            var inProgress = _active.Values
+                .Where(x => x.AssigneeId == currentUser.UserId && x.Status == TicketStatus.InProgress)
+                .OrderByDescending(x => x.UpdatedAt ?? x.CreatedAt ?? DateTimeOffset.MinValue)
+                .ToList();
+
+            var paused = _active.Values
+                .Where(x => x.AssigneeId == currentUser.UserId && x.Status == TicketStatus.Paused)
+                .OrderByDescending(x => x.UpdatedAt ?? x.CreatedAt ?? DateTimeOffset.MinValue)
+                .ToList();
+
+            var closedToday = _closedCache.Values
+                .Where(x => IsPersonalClosedToday(x, currentUser, currentUserName, vietnamToday))
+                .GroupBy(x => x.Code, StringComparer.OrdinalIgnoreCase)
+                .Select(g => g.OrderByDescending(x => x.ClosedAt ?? DateTimeOffset.MinValue).First())
+                .OrderByDescending(x => x.ClosedAt ?? x.UpdatedAt ?? DateTimeOffset.MinValue)
+                .ToList();
+
+            return new PersonalTicketLists(inProgress, paused, closedToday);
+        }
+    }
+
+    private static bool IsPersonalClosedToday(TicketSnapshot x, CurrentUserIdentity currentUser,
+        string? normalizedCurrentUserName, DateTime vietnamToday) =>
+        x.Status == TicketStatus.Closed &&
+        x.ClosedAt is not null &&
+        x.ClosedAt.Value.ToOffset(TimeSpan.FromHours(7)).Date == vietnamToday &&
+        (x.ClosedByUserId == currentUser.UserId ||
+         x.ClosedByUserId is null && normalizedCurrentUserName is not null &&
+         NormalizeUserName(x.ClosedByName) == normalizedCurrentUserName);
+
     public async Task InitializeAsync(CancellationToken cancellationToken)
     {
         await store.InitializeAsync(cancellationToken);
@@ -750,11 +789,7 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
         var vietnamToday = DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)).Date;
         var currentUserName = NormalizeUserName(currentUser?.UserName);
         var personalClosedToday = currentUser is null ? 0 : _closedCache.Values
-            .Where(x => x.Status == TicketStatus.Closed && x.ClosedAt is not null &&
-                x.ClosedAt.Value.ToOffset(TimeSpan.FromHours(7)).Date == vietnamToday &&
-                (x.ClosedByUserId == currentUser.UserId ||
-                 x.ClosedByUserId is null && currentUserName is not null &&
-                 NormalizeUserName(x.ClosedByName) == currentUserName))
+            .Where(x => IsPersonalClosedToday(x, currentUser, currentUserName, vietnamToday))
             .Select(x => x.Code)
             .Distinct(StringComparer.OrdinalIgnoreCase)
             .Count();

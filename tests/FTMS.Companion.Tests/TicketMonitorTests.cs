@@ -208,6 +208,36 @@ public sealed class TicketMonitorTests
     }
 
     [Fact]
+    public async Task GetPersonalTickets_ReturnsInProgressPausedAndClosedTodayForCurrentUser()
+    {
+        var now = new DateTimeOffset(2026, 12, 2, 10, 0, 0, TimeSpan.FromHours(7));
+        var user = new CurrentUserIdentity(42, "HieuDX2", null, null);
+        var client = new FakeFtmsClient(user,
+        [
+            new TicketSnapshot { Code = "RQ-ASSIGNED", Status = TicketStatus.Assigned, AssigneeId = 42, UpdatedAt = now },
+            new TicketSnapshot { Code = "RQ-INPROG-1", Status = TicketStatus.InProgress, AssigneeId = 42, UpdatedAt = now.AddMinutes(-5) },
+            new TicketSnapshot { Code = "RQ-INPROG-2", Status = TicketStatus.InProgress, AssigneeId = 42, UpdatedAt = now },
+            new TicketSnapshot { Code = "RQ-INPROG-OTHER", Status = TicketStatus.InProgress, AssigneeId = 99, UpdatedAt = now },
+            new TicketSnapshot { Code = "RQ-PAUSED-1", Status = TicketStatus.Paused, AssigneeId = 42, UpdatedAt = now },
+            new TicketSnapshot { Code = "RQ-PAUSED-OTHER", Status = TicketStatus.Paused, AssigneeId = 99, UpdatedAt = now },
+            Closed("RQ-CLOSED-TODAY-ID", now.AddMinutes(-10), 42, "HieuDX2", assigneeId: 42),
+            Closed("RQ-CLOSED-TODAY-NAME", now, null, "hieudx2", assigneeId: 99),
+            Closed("RQ-CLOSED-YESTERDAY", now.AddDays(-1), 42, "HieuDX2", assigneeId: 42),
+            Closed("RQ-CLOSED-OTHER", now, 99, "OtherUser", assigneeId: 42)
+        ]);
+        var monitor = CreateMonitor(client);
+
+        await monitor.InitializeAsync(CancellationToken.None);
+        await monitor.SyncNowAsync(CancellationToken.None);
+
+        var lists = monitor.GetPersonalTickets(user, now);
+
+        Assert.Equal(["RQ-INPROG-2", "RQ-INPROG-1"], lists.InProgress.Select(t => t.Code).ToArray());
+        Assert.Equal(["RQ-PAUSED-1"], lists.Paused.Select(t => t.Code).ToArray());
+        Assert.Equal(["RQ-CLOSED-TODAY-NAME", "RQ-CLOSED-TODAY-ID"], lists.ClosedToday.Select(t => t.Code).ToArray());
+    }
+
+    [Fact]
     public async Task RunsDailyCleanupOnlyOncePerDayAcrossMultiplePolls()
     {
         var store = new MemoryStore();

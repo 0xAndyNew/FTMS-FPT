@@ -155,6 +155,14 @@ public sealed record DashboardSummary(int Total, int New, int Assigned, int InPr
     public bool HasCurrentUser => CurrentUser is not null;
 }
 
+public sealed record PersonalTicketLists(
+    IReadOnlyList<TicketSnapshot> InProgress,
+    IReadOnlyList<TicketSnapshot> Paused,
+    IReadOnlyList<TicketSnapshot> ClosedToday)
+{
+    public static PersonalTicketLists Empty { get; } = new([], [], []);
+}
+
 public sealed record TelegramCommandResponse(string Text, object[][]? InlineKeyboard = null);
 
 public enum TicketActionStatus

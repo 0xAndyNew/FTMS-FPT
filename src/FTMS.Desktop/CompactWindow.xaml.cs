@@ -52,6 +52,7 @@ public partial class CompactWindow : Window
     private DateTimeOffset _lastUserActivity = DateTimeOffset.MinValue;
     private System.Windows.Forms.NotifyIcon? _trayIcon;
     private SlaComplianceWindow? _slaComplianceWindow;
+    private PersonalTicketsWindow? _personalTicketsWindow;
     private bool _allowClose;
 
     public CompactWindow()
@@ -803,6 +804,48 @@ public partial class CompactWindow : Window
         ShowSlaComplianceWindow(onlyMyTickets: true);
     }
 
+    private void OnPersonalInProgressClick(object sender, MouseButtonEventArgs e)
+    {
+        MarkUserActivity();
+        ShowPersonalTicketsWindow(PersonalTicketCategory.InProgress);
+    }
+
+    private void OnPersonalPausedClick(object sender, MouseButtonEventArgs e)
+    {
+        MarkUserActivity();
+        ShowPersonalTicketsWindow(PersonalTicketCategory.Paused);
+    }
+
+    private void OnPersonalClosedTodayClick(object sender, MouseButtonEventArgs e)
+    {
+        MarkUserActivity();
+        ShowPersonalTicketsWindow(PersonalTicketCategory.ClosedToday);
+    }
+
+    private void ShowPersonalTicketsWindow(PersonalTicketCategory category)
+    {
+        if (_personalTicketsWindow is not null)
+        {
+            _personalTicketsWindow.SelectCategory(category);
+            if (_personalTicketsWindow.WindowState == WindowState.Minimized)
+                _personalTicketsWindow.WindowState = WindowState.Normal;
+            _personalTicketsWindow.Activate();
+            return;
+        }
+
+        var window = new PersonalTicketsWindow(
+            () => _monitor?.GetPersonalTickets(_activeUser) ?? PersonalTicketLists.Empty,
+            () => _activeUser,
+            OpenTicketInBrowser,
+            category)
+        {
+            Owner = this
+        };
+        window.Closed += (_, _) => _personalTicketsWindow = null;
+        _personalTicketsWindow = window;
+        window.Show();
+    }
+
     private void ShowSlaComplianceWindow(bool onlyMyTickets)
     {
         if (_slaComplianceWindow is not null)
@@ -1388,6 +1431,7 @@ public partial class CompactWindow : Window
         }
 
         _slaComplianceWindow?.RefreshList();
+        _personalTicketsWindow?.RefreshList();
     }
 
 }
