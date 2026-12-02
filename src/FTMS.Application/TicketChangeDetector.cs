@@ -199,7 +199,10 @@ public sealed class TicketChangeDetector
                 }
             }
 
-            var crossedThreshold = snapshot.SlaType == 2 && snapshot.SlaDeviationMinutes is > 0
+            var isSlaActive = !snapshot.Status.IsTerminal(settings.UnprocessedIsTerminal) &&
+                              snapshot.Status is not (TicketStatus.Paused or TicketStatus.Completed);
+
+            var crossedThreshold = isSlaActive && snapshot.SlaType == 2 && snapshot.SlaDeviationMinutes is > 0
                 ? settings.SlaThresholds.Where(threshold => snapshot.SlaDeviationMinutes <= threshold &&
                     (old.SlaType != 2 || old.SlaDeviationMinutes is null || old.SlaDeviationMinutes > threshold))
                     .OrderBy(threshold => threshold)
@@ -215,8 +218,7 @@ public sealed class TicketChangeDetector
                     discriminator: $"risk-{crossedThreshold}"));
             }
 
-            if (snapshot.SlaType == 3 && old.SlaType != 3 &&
-                !snapshot.Status.IsTerminal(settings.UnprocessedIsTerminal))
+            if (isSlaActive && snapshot.SlaType == 3 && old.SlaType != 3)
             {
                 var email = SelectEmail(await FetchLatestEmailAsync(client, snapshot.Code, cancellationToken),
                     snapshot.LatestEmail, old.LatestEmail);
@@ -249,6 +251,7 @@ public sealed class TicketChangeDetector
 
     private static string? SlaReason(TicketSnapshot snapshot, IReadOnlyCollection<int> thresholds)
     {
+        if (snapshot.Status is TicketStatus.Paused or TicketStatus.Completed) return null;
         if (snapshot.SlaType == 3) return "Đã vi phạm SLA";
         if (snapshot.SlaType != 2 || snapshot.SlaDeviationMinutes is not > 0) return null;
         var highestThreshold = thresholds.Count == 0 ? 0 : thresholds.Max();

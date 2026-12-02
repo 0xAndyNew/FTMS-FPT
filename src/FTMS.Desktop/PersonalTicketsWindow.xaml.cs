@@ -191,7 +191,7 @@ public partial class PersonalTicketsWindow : Window
 
         var slaSummary = string.Empty;
         var slaFg = "#4B5563";
-        if (category != PersonalTicketCategory.ClosedToday)
+        if (category == PersonalTicketCategory.InProgress)
         {
             if (t.SlaDeviationMinutes is int deviation)
             {
@@ -218,6 +218,13 @@ public partial class PersonalTicketsWindow : Window
             {
                 slaSummary = $"⏱ Hạn mức SLA: {t.SlaTimeMinutes} phút";
             }
+        }
+        else if (category == PersonalTicketCategory.Paused)
+        {
+            slaSummary = t.SlaDeviationMinutes is > 0
+                ? $"⏸ Đồng hồ SLA đang tạm dừng (còn {t.SlaDeviationMinutes} phút)"
+                : "⏸ Đồng hồ SLA đang tạm dừng";
+            slaFg = "#6B7280";
         }
         else if (!string.IsNullOrWhiteSpace(t.ClosedByName))
         {

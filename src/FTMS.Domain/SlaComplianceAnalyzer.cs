@@ -58,27 +58,32 @@ public static class SlaComplianceAnalyzer
                 missing.Add("Phòng ban xử lý");
         }
 
-        if (ticket.SlaType == 3)
+        var isSlaActive = ticket.Status is not (TicketStatus.Paused or TicketStatus.Completed);
+
+        if (isSlaActive)
         {
-            severity = SlaIssueSeverity.Violated;
-            var overdue = ticket.SlaDeviationMinutes is not null
-                ? $"quá hạn {Math.Abs(ticket.SlaDeviationMinutes.Value)} phút"
-                : "đã quá hạn";
-            var limit = ticket.SlaTimeMinutes is > 0 ? $" (hạn mức {ticket.SlaTimeMinutes}p)" : string.Empty;
-            slaIssues.Add($"Đã vi phạm SLA xử lý: {overdue}{limit}");
-        }
-        else if (ticket.SlaType == 2)
-        {
-            severity = MaxSeverity(severity, SlaIssueSeverity.Warning);
-            var remaining = ticket.SlaDeviationMinutes is not null
-                ? $"còn {ticket.SlaDeviationMinutes.Value} phút"
-                : "sắp quá hạn";
-            var limit = ticket.SlaTimeMinutes is > 0 ? $" (hạn mức {ticket.SlaTimeMinutes}p)" : string.Empty;
-            slaIssues.Add($"Sắp vi phạm SLA xử lý: {remaining}{limit}");
+            if (ticket.SlaType == 3)
+            {
+                severity = SlaIssueSeverity.Violated;
+                var overdue = ticket.SlaDeviationMinutes is not null
+                    ? $"quá hạn {Math.Abs(ticket.SlaDeviationMinutes.Value)} phút"
+                    : "đã quá hạn";
+                var limit = ticket.SlaTimeMinutes is > 0 ? $" (hạn mức {ticket.SlaTimeMinutes}p)" : string.Empty;
+                slaIssues.Add($"Đã vi phạm SLA xử lý: {overdue}{limit}");
+            }
+            else if (ticket.SlaType == 2)
+            {
+                severity = MaxSeverity(severity, SlaIssueSeverity.Warning);
+                var remaining = ticket.SlaDeviationMinutes is not null
+                    ? $"còn {ticket.SlaDeviationMinutes.Value} phút"
+                    : "sắp quá hạn";
+                var limit = ticket.SlaTimeMinutes is > 0 ? $" (hạn mức {ticket.SlaTimeMinutes}p)" : string.Empty;
+                slaIssues.Add($"Sắp vi phạm SLA xử lý: {remaining}{limit}");
+            }
         }
 
         int? responseDelay = null;
-        if (ticket.Status != TicketStatus.Paused)
+        if (isSlaActive)
         {
             var apiResponseDelay = ticket.LastResponseMinutes is > 0 ? ticket.LastResponseMinutes : null;
             int? emailResponseDelay = null;

@@ -87,6 +87,42 @@ public sealed class SlaComplianceTests
     }
 
     [Fact]
+    public void Evaluate_IgnoresProcessingSlaAlerts_WhenPausedOrCompleted()
+    {
+        var pausedWarning = CompleteTicket("RQ202612020058", TicketStatus.Paused) with
+        {
+            SlaType = 2,
+            SlaDeviationMinutes = 22,
+            SlaTimeMinutes = 40
+        };
+        var pausedOverdue = CompleteTicket("RQ202612020059", TicketStatus.Paused) with
+        {
+            SlaType = 3,
+            SlaDeviationMinutes = -5,
+            SlaTimeMinutes = 40
+        };
+        var completedWarning = CompleteTicket("RQ202612020060", TicketStatus.Completed) with
+        {
+            SlaType = 2,
+            SlaDeviationMinutes = 3,
+            SlaTimeMinutes = 40
+        };
+        var pausedMissingInfo = pausedWarning with { ContractNumber = null };
+
+        var pausedWarningReport = SlaComplianceAnalyzer.Evaluate(pausedWarning);
+        var pausedOverdueReport = SlaComplianceAnalyzer.Evaluate(pausedOverdue);
+        var completedReport = SlaComplianceAnalyzer.Evaluate(completedWarning);
+        var pausedMissingReport = SlaComplianceAnalyzer.Evaluate(pausedMissingInfo);
+
+        Assert.False(pausedWarningReport.HasAnyIssue);
+        Assert.False(pausedOverdueReport.HasAnyIssue);
+        Assert.False(completedReport.HasAnyIssue);
+        Assert.Equal(SlaIssueSeverity.MissingInfo, pausedMissingReport.Severity);
+        Assert.Empty(pausedMissingReport.SlaIssues);
+        Assert.Contains("Hợp đồng", pausedMissingReport.MissingFields);
+    }
+
+    [Fact]
     public void NotificationFormatter_IncludesMissingFieldsAndSlaLimit()
     {
         var ticket = new TicketSnapshot
