@@ -156,11 +156,12 @@ public sealed record DashboardSummary(int Total, int New, int Assigned, int InPr
 }
 
 public sealed record PersonalTicketLists(
+    IReadOnlyList<TicketSnapshot> Assigned,
     IReadOnlyList<TicketSnapshot> InProgress,
     IReadOnlyList<TicketSnapshot> Paused,
     IReadOnlyList<TicketSnapshot> ClosedToday)
 {
-    public static PersonalTicketLists Empty { get; } = new([], [], []);
+    public static PersonalTicketLists Empty { get; } = new([], [], [], []);
 }
 
 public sealed record TelegramCommandResponse(string Text, object[][]? InlineKeyboard = null);

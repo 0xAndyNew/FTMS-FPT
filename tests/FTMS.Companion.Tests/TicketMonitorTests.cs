@@ -232,6 +232,7 @@ public sealed class TicketMonitorTests
 
         var lists = monitor.GetPersonalTickets(user, now);
 
+        Assert.Equal(["RQ-ASSIGNED"], lists.Assigned.Select(t => t.Code).ToArray());
         Assert.Equal(["RQ-INPROG-2", "RQ-INPROG-1"], lists.InProgress.Select(t => t.Code).ToArray());
         Assert.Equal(["RQ-PAUSED-1"], lists.Paused.Select(t => t.Code).ToArray());
         Assert.Equal(["RQ-CLOSED-TODAY-NAME", "RQ-CLOSED-TODAY-ID"], lists.ClosedToday.Select(t => t.Code).ToArray());

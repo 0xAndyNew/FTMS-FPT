@@ -11,6 +11,7 @@ namespace FTMS.Desktop;
 
 public enum PersonalTicketCategory
 {
+    Assigned,
     InProgress,
     Paused,
     ClosedToday
@@ -60,6 +61,7 @@ public partial class PersonalTicketsWindow : Window
         HeaderTitleText.Text = userName is null ? "Công việc cá nhân" : $"Công việc cá nhân — {userName}";
 
         var lists = _getPersonalTickets();
+        AssignedTabText.Text = $"Phân công ({lists.Assigned.Count})";
         InProgressTabText.Text = $"Đang làm ({lists.InProgress.Count})";
         PausedTabText.Text = $"Tạm ngưng ({lists.Paused.Count})";
         ClosedTodayTabText.Text = $"Đóng hôm nay ({lists.ClosedToday.Count})";
@@ -68,6 +70,7 @@ public partial class PersonalTicketsWindow : Window
 
         var source = _selectedCategory switch
         {
+            PersonalTicketCategory.Assigned => lists.Assigned,
             PersonalTicketCategory.InProgress => lists.InProgress,
             PersonalTicketCategory.Paused => lists.Paused,
             PersonalTicketCategory.ClosedToday => lists.ClosedToday,
@@ -94,6 +97,9 @@ public partial class PersonalTicketsWindow : Window
             {
                 (EmptyTitleText.Text, EmptySubtitleText.Text) = _selectedCategory switch
                 {
+                    PersonalTicketCategory.Assigned => (
+                        "Không có ticket nào đang phân công",
+                        "Các ticket được phân công cho bạn ở trạng thái Phân công sẽ hiển thị tại đây."),
                     PersonalTicketCategory.InProgress => (
                         "Không có ticket nào đang làm",
                         "Các ticket được phân công cho bạn ở trạng thái Đang thực hiện sẽ hiển thị tại đây."),
@@ -118,6 +124,7 @@ public partial class PersonalTicketsWindow : Window
 
     private void UpdateTabStyles()
     {
+        ApplyTabStyle(AssignedTabButton, _selectedCategory == PersonalTicketCategory.Assigned, "#EFF6FF", "#93C5FD", "#1D4ED8");
         ApplyTabStyle(InProgressTabButton, _selectedCategory == PersonalTicketCategory.InProgress, "#ECFDF5", "#6EE7B7", "#047857");
         ApplyTabStyle(PausedTabButton, _selectedCategory == PersonalTicketCategory.Paused, "#FFFBEB", "#FCD34D", "#B45309");
         ApplyTabStyle(ClosedTodayTabButton, _selectedCategory == PersonalTicketCategory.ClosedToday, "#F0FDF4", "#86EFAC", "#15803D");
@@ -153,6 +160,7 @@ public partial class PersonalTicketsWindow : Window
     {
         var (cardBorder, badgeBg, badgeBorder, badgeFg) = category switch
         {
+            PersonalTicketCategory.Assigned => ("#BFDBFE", "#EFF6FF", "#93C5FD", "#1D4ED8"),
             PersonalTicketCategory.InProgress => ("#D1FAE5", "#ECFDF5", "#A7F3D0", "#047857"),
             PersonalTicketCategory.Paused => ("#FDE68A", "#FFFBEB", "#FCD34D", "#B45309"),
             PersonalTicketCategory.ClosedToday => ("#BBF7D0", "#F0FDF4", "#86EFAC", "#15803D"),
@@ -191,7 +199,7 @@ public partial class PersonalTicketsWindow : Window
 
         var slaSummary = string.Empty;
         var slaFg = "#4B5563";
-        if (category == PersonalTicketCategory.InProgress)
+        if (category is PersonalTicketCategory.Assigned or PersonalTicketCategory.InProgress)
         {
             if (t.SlaDeviationMinutes is int deviation)
             {
@@ -254,6 +262,7 @@ public partial class PersonalTicketsWindow : Window
     private static Brush BrushOf(string hex) =>
         new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex));
 
+    private void OnAssignedTabClick(object sender, RoutedEventArgs e) => SelectCategory(PersonalTicketCategory.Assigned);
     private void OnInProgressTabClick(object sender, RoutedEventArgs e) => SelectCategory(PersonalTicketCategory.InProgress);
     private void OnPausedTabClick(object sender, RoutedEventArgs e) => SelectCategory(PersonalTicketCategory.Paused);
     private void OnClosedTodayTabClick(object sender, RoutedEventArgs e) => SelectCategory(PersonalTicketCategory.ClosedToday);

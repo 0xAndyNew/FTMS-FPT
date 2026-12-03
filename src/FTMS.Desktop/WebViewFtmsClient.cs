@@ -186,13 +186,20 @@ public sealed class WebViewFtmsClient(WebView2 webView, string ftmsUrl) : IFtmsC
                 'id','Id','ID','ticketId','TicketId');
               const statusOf = row => {
                 const raw = pick(row, 'status','Status','statusId','StatusId','STATUS_ID','STATUSID','statusID');
-                if (typeof raw === 'number') return raw;
-                if (raw && typeof raw === 'object') return Number(pick(raw, 'id','Id','value','Value') ?? 0);
-                const numeric = Number(raw);
-                if (raw !== null && raw !== '' && Number.isFinite(numeric)) return numeric;
-                const name = String(pick(row, 'statusName','StatusName','STATUS_NAME','statusText','StatusText', 'status') || '')
+                const name = String(pick(row, 'statusName','StatusName','STATUS_NAME','statusText','StatusText') || '')
                   .trim().toLocaleLowerCase('vi-VN');
-                return statusMap[name] ?? 0;
+                const hasAssignee = numberOf(pick(row, 'staffId','StaffId','agentId','AgentId','ASSIGNEE_ID')) > 0;
+                const resolveNumeric = value => {
+                  if (value === 1 && hasAssignee && (name === 'đang thực hiện' || name === 'đang xử lý' || name === 'in progress'))
+                    return 2;
+                  return value;
+                };
+                if (typeof raw === 'number') return resolveNumeric(raw);
+                if (raw && typeof raw === 'object') return resolveNumeric(Number(pick(raw, 'id','Id','value','Value') ?? 0));
+                const numeric = Number(raw);
+                if (raw !== null && raw !== '' && Number.isFinite(numeric)) return resolveNumeric(numeric);
+                const fallbackName = name || String(raw || '').trim().toLocaleLowerCase('vi-VN');
+                return statusMap[fallbackName] ?? 0;
               };
               const parseDateParts = (p1, p2, year, hour, minute, second) => {
                 const num1 = Number(p1);

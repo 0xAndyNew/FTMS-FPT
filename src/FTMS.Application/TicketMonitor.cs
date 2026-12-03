@@ -68,6 +68,11 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
 
         lock (_active)
         {
+            var assigned = _latestSnapshots.Values
+                .Where(x => x.AssigneeId == currentUser.UserId && x.Status == TicketStatus.Assigned)
+                .OrderByDescending(x => x.UpdatedAt ?? x.CreatedAt ?? DateTimeOffset.MinValue)
+                .ToList();
+
             var inProgress = _latestSnapshots.Values
                 .Where(x => x.AssigneeId == currentUser.UserId && x.Status == TicketStatus.InProgress)
                 .OrderByDescending(x => x.UpdatedAt ?? x.CreatedAt ?? DateTimeOffset.MinValue)
@@ -85,7 +90,7 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
                 .OrderByDescending(x => x.ClosedAt ?? x.UpdatedAt ?? DateTimeOffset.MinValue)
                 .ToList();
 
-            return new PersonalTicketLists(inProgress, paused, closedToday);
+            return new PersonalTicketLists(assigned, inProgress, paused, closedToday);
         }
     }
 

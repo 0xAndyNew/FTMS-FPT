@@ -804,6 +804,12 @@ public partial class CompactWindow : Window
         ShowSlaComplianceWindow(onlyMyTickets: true);
     }
 
+    private void OnPersonalAssignedClick(object sender, MouseButtonEventArgs e)
+    {
+        MarkUserActivity();
+        ShowPersonalTicketsWindow(PersonalTicketCategory.Assigned);
+    }
+
     private void OnPersonalInProgressClick(object sender, MouseButtonEventArgs e)
     {
         MarkUserActivity();

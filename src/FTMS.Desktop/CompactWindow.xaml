@@ -171,13 +171,17 @@
                                 </StackPanel>
                             </Grid>
                             <UniformGrid Grid.Row="1" Columns="4" VerticalAlignment="Center">
-                                <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
-                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                                        <Ellipse Width="6" Height="6" Fill="#2563EB" Margin="0,0,4,0" VerticalAlignment="Center"/>
-                                        <TextBlock x:Name="PersonalAssignedValue" Text="—" FontSize="12" FontWeight="Bold" Foreground="#111827"/>
+                                <Border Style="{StaticResource ClickableMetricBorder}"
+                                        ToolTip="Bấm để xem danh sách ticket được phân công cho tôi"
+                                        MouseLeftButtonUp="OnPersonalAssignedClick">
+                                    <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center">
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                                            <Ellipse Width="6" Height="6" Fill="#2563EB" Margin="0,0,4,0" VerticalAlignment="Center"/>
+                                            <TextBlock x:Name="PersonalAssignedValue" Text="—" FontSize="12" FontWeight="Bold" Foreground="#111827"/>
+                                        </StackPanel>
+                                        <TextBlock Text="Phân công" FontSize="9" Foreground="#6B7280" HorizontalAlignment="Center"/>
                                     </StackPanel>
-                                    <TextBlock Text="Phân công" FontSize="9" Foreground="#6B7280" HorizontalAlignment="Center"/>
-                                </StackPanel>
+                                </Border>
                                 <Border Style="{StaticResource ClickableMetricBorder}"
                                         ToolTip="Bấm để xem danh sách ticket đang làm của tôi"
                                         MouseLeftButtonUp="OnPersonalInProgressClick">
