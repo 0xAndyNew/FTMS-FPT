@@ -238,6 +238,36 @@ public sealed class TicketMonitorTests
     }
 
     [Fact]
+    public async Task GetPersonalTickets_MatchesSummaryImmediatelyWhenSummaryChangedFires()
+    {
+        var now = new DateTimeOffset(2026, 12, 3, 9, 13, 0, TimeSpan.FromHours(7));
+        var user = new CurrentUserIdentity(42, "HieuDX2", null, null);
+        var client = new FakeFtmsClient(user,
+        [
+            new TicketSnapshot { Code = "RQ-INPROG-LIVE", Status = TicketStatus.InProgress, AssigneeId = 42, UpdatedAt = now },
+            new TicketSnapshot { Code = "RQ-PAUSED-LIVE", Status = TicketStatus.Paused, AssigneeId = 42, UpdatedAt = now }
+        ]);
+        var monitor = CreateMonitor(client);
+        PersonalTicketLists? capturedDuringSummary = null;
+        DashboardSummary? capturedSummary = null;
+        monitor.SummaryChanged += summary =>
+        {
+            capturedSummary = summary;
+            capturedDuringSummary = monitor.GetPersonalTickets(user, now);
+        };
+
+        await monitor.InitializeAsync(CancellationToken.None);
+        await monitor.SyncNowAsync(CancellationToken.None);
+
+        Assert.NotNull(capturedSummary);
+        Assert.NotNull(capturedDuringSummary);
+        Assert.Equal(1, capturedSummary!.PersonalInProgress);
+        Assert.Equal(1, capturedSummary.PersonalPaused);
+        Assert.Equal(["RQ-INPROG-LIVE"], capturedDuringSummary!.InProgress.Select(t => t.Code).ToArray());
+        Assert.Equal(["RQ-PAUSED-LIVE"], capturedDuringSummary.Paused.Select(t => t.Code).ToArray());
+    }
+
+    [Fact]
     public async Task RunsDailyCleanupOnlyOncePerDayAcrossMultiplePolls()
     {
         var store = new MemoryStore();

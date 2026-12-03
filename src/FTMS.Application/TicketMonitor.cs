@@ -9,6 +9,7 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
     TicketChangeDetector detector, AppSettings settings)
 {
     private readonly Dictionary<string, TicketSnapshot> _active = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, TicketSnapshot> _latestSnapshots = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, TicketSnapshot> _closedCache = new(StringComparer.OrdinalIgnoreCase);
     private readonly ConcurrentDictionary<long, string> _knownStaffNames = new();
     private readonly Dictionary<string, int> _missingMonitoredAttempts = new(StringComparer.OrdinalIgnoreCase);
@@ -54,7 +55,7 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
     {
         lock (_active)
         {
-            return _active.Values.ToList();
+            return _latestSnapshots.Values.ToList();
         }
     }
 
@@ -67,12 +68,12 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
 
         lock (_active)
         {
-            var inProgress = _active.Values
+            var inProgress = _latestSnapshots.Values
                 .Where(x => x.AssigneeId == currentUser.UserId && x.Status == TicketStatus.InProgress)
                 .OrderByDescending(x => x.UpdatedAt ?? x.CreatedAt ?? DateTimeOffset.MinValue)
                 .ToList();
 
-            var paused = _active.Values
+            var paused = _latestSnapshots.Values
                 .Where(x => x.AssigneeId == currentUser.UserId && x.Status == TicketStatus.Paused)
                 .OrderByDescending(x => x.UpdatedAt ?? x.CreatedAt ?? DateTimeOffset.MinValue)
                 .ToList();
@@ -103,6 +104,7 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
         foreach (var item in await store.LoadActiveSnapshotsAsync(cancellationToken))
         {
             _active[item.Key] = item.Value;
+            _latestSnapshots[item.Key] = item.Value;
             if (item.Value.AssigneeId is not null and not 0 && HasAssignedName(item.Value.AssigneeName))
             {
                 _knownStaffNames[item.Value.AssigneeId.Value] = item.Value.AssigneeName!;
@@ -380,6 +382,7 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
             if (snapshot.IsTerminal)
             {
                 _active.Remove(snapshot.Code);
+                _latestSnapshots.Remove(snapshot.Code);
                 _missingMonitoredAttempts.Remove(snapshot.Code);
                 _terminalTombstones[snapshot.Code] = DateTimeOffset.UtcNow;
                 if (snapshot.Status == TicketStatus.Closed) _closedCache[snapshot.Code] = snapshot;
@@ -388,6 +391,7 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
             {
                 _terminalTombstones.Remove(snapshot.Code);
                 _active[snapshot.Code] = snapshot;
+                _latestSnapshots[snapshot.Code] = snapshot;
             }
         }
     }
@@ -775,6 +779,7 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
                 lock (_active)
                 {
                     _active.Remove(code);
+                    _latestSnapshots.Remove(code);
                     _terminalTombstones[code] = evictedAt;
                 }
                 _missingMonitoredAttempts.Remove(code);
@@ -782,7 +787,29 @@ public sealed class TicketMonitor(IFtmsClient client, ITicketStore store, INotif
             }
         }
 
-        // 1. Immediately emit summary for real-time dashboard update
+        // 1. Immediately sync UI snapshot view and emit summary for real-time dashboard update
+        lock (_active)
+        {
+            _latestSnapshots.Clear();
+            foreach (var kvp in _active)
+                _latestSnapshots[kvp.Key] = kvp.Value;
+
+            foreach (var ticket in tickets)
+            {
+                if (ticket.Status.IsTerminal(settings.UnprocessedIsTerminal))
+                {
+                    _latestSnapshots.Remove(ticket.Code);
+                }
+                else
+                {
+                    _active.TryGetValue(ticket.Code, out var previous);
+                    _latestSnapshots[ticket.Code] = previous is not null
+                        ? TicketChangeDetector.PreserveKnownValues(ticket, previous)
+                        : ticket;
+                }
+            }
+        }
+
         IReadOnlyList<TicketSnapshot> personal = currentUser is null
             ? []
             : tickets.Where(x => x.AssigneeId == currentUser.UserId).ToList();
