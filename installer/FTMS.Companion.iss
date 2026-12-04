@@ -1,5 +1,5 @@
 #define MyAppName "FTMS Companion"
-#define MyAppVersion "1.0.78"
+#define MyAppVersion "1.0.79"
 #define MyAppPublisher "FPT Telecom International"
 #define MyAppPublisherURL "https://fti.fpt.vn"
 #define MyAppSupportURL "https://ftms.fpt.net"
@@ -56,7 +56,7 @@ Name: "{autodesktop}\FTMS Companion"; Filename: "{app}\{#MyAppExeName}"; Working
 
 [Run]
 Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"; StatusMsg: "Đang cài Microsoft Edge WebView2 Runtime..."; Flags: waituntilterminated
-Filename: "{app}\{#MyAppExeName}"; Description: "Khởi chạy FTMS Companion"; Flags: nowait postinstall skipifsilent runascurrentuser shellexec
+Filename: "{app}\{#MyAppExeName}"; Description: "Khởi chạy FTMS Companion"; Flags: nowait postinstall skipifsilent runasoriginaluser
 
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}"
