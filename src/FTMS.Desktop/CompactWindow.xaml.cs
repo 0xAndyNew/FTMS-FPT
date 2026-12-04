@@ -134,6 +134,10 @@ public partial class CompactWindow : Window
         WindowState = WindowState.Normal;
         SetWebViewMemoryLevel(CoreWebView2MemoryUsageTargetLevel.Normal);
         Activate();
+        if (FtmsWebView.CoreWebView2 is not null)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => FtmsWebView.Focus());
+        }
     }
 
     private void SetWebViewMemoryLevel(CoreWebView2MemoryUsageTargetLevel level)
@@ -151,9 +155,14 @@ public partial class CompactWindow : Window
 
     private void OnWindowStateChanged(object? sender, EventArgs e)
     {
-        SetWebViewMemoryLevel(WindowState == WindowState.Minimized
+        var isMinimized = WindowState == WindowState.Minimized;
+        SetWebViewMemoryLevel(isMinimized
             ? CoreWebView2MemoryUsageTargetLevel.Low
             : CoreWebView2MemoryUsageTargetLevel.Normal);
+        if (!isMinimized && IsActive && FtmsWebView.CoreWebView2 is not null)
+        {
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () => FtmsWebView.Focus());
+        }
     }
 
     private void OnPowerModeChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e)
@@ -1056,6 +1065,9 @@ public partial class CompactWindow : Window
             (() => {
               if (location.hostname.toLowerCase() !== 'ftms.fpt.net') return 'invalid-host';
               if (Date.now() - (window.__ftmsCompanionLastInputAt || 0) < 15000) return 'busy';
+              const activeEl = document.activeElement;
+              if (activeEl && (activeEl.tagName === 'INPUT' || activeEl.tagName === 'TEXTAREA' || activeEl.isContentEditable))
+                return 'editing';
 
               // 1. Kendo Grid refresh (trên trang /ihub/list)
               const kendoRefresh = document.querySelector('a.k-pager-refresh.k-link');

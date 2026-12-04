@@ -72,6 +72,7 @@
         </Grid.RowDefinitions>
 
         <wv2:WebView2 x:Name="MonitorWebView" Width="1" Height="1" IsHitTestVisible="False"
+                      Focusable="False" KeyboardNavigation.IsTabStop="False"
                       HorizontalAlignment="Left" VerticalAlignment="Bottom" Panel.ZIndex="-1"/>
 
         <!-- Header Surface (White, 56px height, compact & clean) -->

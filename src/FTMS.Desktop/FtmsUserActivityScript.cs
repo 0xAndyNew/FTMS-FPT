@@ -4,21 +4,20 @@ internal static class FtmsUserActivityScript
 {
     internal const string Value = """
         (() => {
-          if (window !== window.top || window.__ftmsCompanionActivityInstalled) return;
+          if (window.__ftmsCompanionActivityInstalled) return;
           window.__ftmsCompanionActivityInstalled = true;
           let lastSent = 0;
-          const report = force => {
+          const report = () => {
             const now = Date.now();
             window.__ftmsCompanionLastInputAt = now;
-            if (!force && now - lastSent < 400) return;
+            try { if (window.top && window.top !== window) window.top.__ftmsCompanionLastInputAt = now; } catch { }
+            if (now - lastSent < 300) return;
             lastSent = now;
             window.chrome?.webview?.postMessage('ftms-user-activity');
           };
-          for (const eventName of ['pointerdown', 'keydown', 'input', 'touchstart'])
-            document.addEventListener(eventName, () => report(true), { capture: true, passive: true });
-          for (const eventName of ['wheel', 'scroll'])
-            document.addEventListener(eventName, () => report(false), { capture: true, passive: true });
-          window.addEventListener('focus', () => report(true));
+          for (const eventName of ['pointerdown', 'keydown', 'input', 'compositionstart', 'compositionupdate', 'compositionend', 'touchstart', 'wheel', 'scroll'])
+            document.addEventListener(eventName, report, { capture: true, passive: true });
+          window.addEventListener('focus', report);
         })();
         """;
 }
