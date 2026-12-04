@@ -56,6 +56,8 @@ public static class LatestEmailExtensions
 
 public sealed record StatusHistoryEntry(TicketStatus Status, DateTimeOffset? OccurredAt, string? Actor, string? Note = null);
 
+public sealed record MissingTicketProbe(bool Exists, TicketStatus? Status = null, string? DepartmentName = null, DateTimeOffset? UpdatedAt = null);
+
 public enum TicketClaimStatus
 {
     Claimed,
@@ -90,9 +92,20 @@ public sealed record TicketSnapshot
     public string? DepartmentName { get; init; }
     public int? SlaDeviationMinutes { get; init; }
     public int? SlaType { get; init; }
+    public int? SlaTimeMinutes { get; init; }
+    public int? LastResponseMinutes { get; init; }
+    public string? ContractNumber { get; init; }
+    public string? RequestCatalogName { get; init; }
+    public string? RequestDetailCatalogName { get; init; }
+    public string? CustomerName { get; init; }
+    public int? Source { get; init; }
+    public int? RequestLevel { get; init; }
+    public bool HasComplianceMetadata { get; init; }
     public LatestEmail? LatestEmail { get; init; }
     public string? ResponseReminderEmailId { get; init; }
     public DateTimeOffset? ResponseReminderSince { get; init; }
+    public int? UnassignedReminderBucket { get; init; }
+    public int? ResponseReminderBucket { get; init; }
     public bool IsTerminal { get; init; }
 }
 
@@ -109,7 +122,9 @@ public sealed record TicketEvent
     public required string Reason { get; init; }
     public string? ChangedBy { get; init; }
     public DateTimeOffset? ChangedAt { get; init; }
+    public long? PreviousAssigneeId { get; init; }
     public string? PreviousAssigneeName { get; init; }
+    public long? PreviousDepartmentId { get; init; }
     public string? PreviousDepartmentName { get; init; }
     public LatestEmail? LatestEmail { get; init; }
     public string? Note { get; init; }
@@ -118,7 +133,7 @@ public sealed record TicketEvent
 
 public sealed record AppSettings
 {
-    public string FtmsUrl { get; init; } = "https://ftms.fpt.net/ihub/list?tab=2";
+    public string FtmsUrl { get; init; } = "https://ftms.fpt.net/ihub/react/list";
     public int PollIntervalSeconds { get; init; } = 30;
     public int IdleDelaySeconds { get; init; } = 10;
     public bool AutoRefreshEnabled { get; init; } = true;
@@ -127,17 +142,26 @@ public sealed record AppSettings
     public int[] SlaThresholds { get; init; } = [5, 3, 1];
     public int TerminalRetentionDays { get; init; } = 1;
     public bool UnprocessedIsTerminal { get; init; } = true;
-    public int HistoryIntervalSeconds { get; init; } = 60;
+    public int HistoryIntervalSeconds { get; init; } = 15;
 }
 
 public sealed record CurrentUserIdentity(long UserId, string? UserName, long? DepartmentId, string? DepartmentName);
 
 public sealed record DashboardSummary(int Total, int New, int Assigned, int InProgress, int Paused, int Completed, int Closed,
     int SlaRisk, int SlaViolated, CurrentUserIdentity? CurrentUser = null, int PersonalAssigned = 0,
-    int PersonalInProgress = 0, int PersonalPaused = 0, int PersonalClosedToday = 0)
+    int PersonalInProgress = 0, int PersonalPaused = 0, int PersonalClosedToday = 0, int PersonalMissingInfo = 0)
 {
     public int PersonalWorkloadTotal => PersonalAssigned + PersonalInProgress + PersonalPaused;
     public bool HasCurrentUser => CurrentUser is not null;
+}
+
+public sealed record PersonalTicketLists(
+    IReadOnlyList<TicketSnapshot> Assigned,
+    IReadOnlyList<TicketSnapshot> InProgress,
+    IReadOnlyList<TicketSnapshot> Paused,
+    IReadOnlyList<TicketSnapshot> ClosedToday)
+{
+    public static PersonalTicketLists Empty { get; } = new([], [], [], []);
 }
 
 public sealed record TelegramCommandResponse(string Text, object[][]? InlineKeyboard = null);

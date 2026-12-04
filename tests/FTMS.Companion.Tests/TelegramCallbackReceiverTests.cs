@@ -225,6 +225,74 @@ public sealed class TelegramCallbackReceiverTests
         Assert.Equal("11", offset);
     }
 
+    [Fact]
+    public async Task ReceiveFromDifferentChatOrAccount_ClaimsWithoutAccountCheckAndCommitsOffset()
+    {
+        using var directory = new TemporaryDirectory();
+        var sentRequests = new List<(string Path, string Body)>();
+        var handler = new TelegramHandler(ReceiveUpdates((10, 999, "RQ-99"), (11, -100777888, "RQ-100")), req =>
+        {
+            if (req.Method == HttpMethod.Post)
+            {
+                var body = req.Content?.ReadAsStringAsync().GetAwaiter().GetResult() ?? string.Empty;
+                sentRequests.Add((req.RequestUri!.AbsolutePath, body));
+            }
+        });
+        using var http = new HttpClient(handler);
+        var claimed = new List<string>();
+        var receiver = new TelegramCallbackReceiver(directory.Path, () => ("123:token", "456"), http,
+            (code, _) =>
+            {
+                claimed.Add(code);
+                return Task.FromResult(new TicketClaimResult(TicketClaimStatus.Claimed, "ok"));
+            });
+
+        await receiver.CheckAsync(CancellationToken.None);
+
+        Assert.Equal(["RQ-99", "RQ-100"], claimed);
+        Assert.Contains(sentRequests, r => r.Path.EndsWith("editMessageReplyMarkup") && r.Body.Contains("\"chat_id\":\"999\""));
+        Assert.Contains(sentRequests, r => r.Path.EndsWith("editMessageReplyMarkup") && r.Body.Contains("\"chat_id\":\"-100777888\""));
+        Assert.Equal(2, sentRequests.Count(r => r.Path.EndsWith("answerCallbackQuery")));
+        var offset = await File.ReadAllTextAsync(Path.Combine(directory.Path, "telegram-123.offset"));
+        Assert.Equal("12", offset);
+    }
+
+    [Fact]
+    public async Task ReceiveWhenConfiguredChatIdBlank_StillClaimsAndCommitsOffset()
+    {
+        using var directory = new TemporaryDirectory();
+        var handler = new TelegramHandler(ReceiveUpdates((10, 777, "RQ-77")));
+        using var http = new HttpClient(handler);
+        var claimed = new List<string>();
+        var receiver = new TelegramCallbackReceiver(directory.Path, () => ("123:token", ""), http,
+            (code, _) =>
+            {
+                claimed.Add(code);
+                return Task.FromResult(new TicketClaimResult(TicketClaimStatus.Claimed, "ok"));
+            });
+
+        await receiver.CheckAsync(CancellationToken.None);
+
+        Assert.Equal(["RQ-77"], claimed);
+        var offset = await File.ReadAllTextAsync(Path.Combine(directory.Path, "telegram-123.offset"));
+        Assert.Equal("11", offset);
+    }
+
+    private static string ReceiveUpdates(params (int UpdateId, long ChatId, string Code)[] items)
+    {
+        var updates = items.Select(item => new
+        {
+            update_id = item.UpdateId,
+            callback_query = new
+            {
+                id = $"callback-{item.UpdateId}",
+                data = $"receive:{item.Code}",
+                message = new { message_id = item.UpdateId, chat = new { id = item.ChatId } }
+            }
+        }).ToArray();
+        return JsonSerializer.Serialize(new { ok = true, result = updates });
+    }
+
     private static string PauseUpdates(int updateId, int chatId, string code)
     {
         var updates = new[]

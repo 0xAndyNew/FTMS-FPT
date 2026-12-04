@@ -21,6 +21,12 @@ public partial class CompactSettingsWindow : Window
         StartupCheck.IsChecked = store.Current.StartWithWindows;
         AutoRefreshCheck.IsChecked = store.Current.AutoRefreshEnabled;
         RefreshSecondsBox.Text = store.Current.AutoRefreshSeconds.ToString();
+
+        var version = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version;
+        if (version is not null)
+        {
+            AboutVersionLabel.Text = $" v{version.Major}.{version.Minor}.{version.Build}";
+        }
     }
 
     private void Save(object sender, RoutedEventArgs e)
@@ -31,7 +37,8 @@ public partial class CompactSettingsWindow : Window
             ShowTestStatus("HTTP proxy phải có dạng http://host:port (không chứa tài khoản hoặc đường dẫn).", false);
             return;
         }
-        var seconds = int.TryParse(RefreshSecondsBox.Text, out var value) ? Math.Clamp(value, 5, 3600) : 30;
+        var text = new string((RefreshSecondsBox.Text ?? "").Where(char.IsDigit).ToArray());
+        var seconds = int.TryParse(text, out var value) ? Math.Clamp(value, 1, 3600) : 30;
         _store.Save(new DesktopSettings(TokenBox.Password.Trim(), ChatIdBox.Text.Trim(), StartupCheck.IsChecked == true,
             AutoRefreshCheck.IsChecked == true, seconds, proxyUrl));
         DialogResult = true;
@@ -62,7 +69,7 @@ public partial class CompactSettingsWindow : Window
             var response = await http.PostAsJsonAsync($"https://api.telegram.org/bot{token}/sendMessage", new
             {
                 chat_id = chatId,
-                text = $"FTMS Companion: K\u1ebft n\u1ed1i Telegram th\u00e0nh c\u00f4ng l\u00fac {DateTime.Now:dd/MM/yyyy HH:mm:ss}.",
+                text = $"FTMS Companion: K\u1ebft n\u1ed1i Telegram th\u00e0nh c\u00f4ng l\u00fac {DateTimeOffset.UtcNow.ToOffset(TimeSpan.FromHours(7)):HH:mm:ss dd/MM/yyyy}.",
                 disable_web_page_preview = true
             });
             if (response.IsSuccessStatusCode)
@@ -102,6 +109,11 @@ public partial class CompactSettingsWindow : Window
                 : "Telegram kh\u00f4ng cung c\u1ea5p chi ti\u1ebft";
         }
         catch (JsonException) { return "Ph\u1ea3n h\u1ed3i Telegram kh\u00f4ng h\u1ee3p l\u1ec7"; }
+    }
+
+    private void OpenAbout(object sender, RoutedEventArgs e)
+    {
+        new AboutWindow { Owner = this }.ShowDialog();
     }
 
     private void Cancel(object sender, RoutedEventArgs e) => DialogResult = false;
